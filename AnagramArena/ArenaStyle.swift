@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum Ink {
-    static let deep = Color(red: 0.031, green: 0.099, blue: 0.119)
+    static let deep = Color.arenaNight
     static let surface = Color(red: 0.084, green: 0.206, blue: 0.223)
     static let edge = Color(red: 0.22, green: 0.35, blue: 0.36)
     static let ivory = Color(red: 1, green: 0.98, blue: 0.92)

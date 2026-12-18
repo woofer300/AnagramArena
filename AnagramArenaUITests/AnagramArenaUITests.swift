@@ -76,6 +76,7 @@ struct AnagramArenaUITests {
             tile.tap()
         }
         buttons["submit"].tap()
+        snapshot("Submission")
         #expect(app.staticTexts["wordCount"].label == "1 word found")
         #expect(!buttons["submit"].isEnabled)
         buttons["finish"].tap()
@@ -126,6 +127,53 @@ struct AnagramArenaUITests {
         try #require(app.staticTexts["timer"].waitForExistence(timeout: 2))
         #expect(app.staticTexts["wordCount"].label == "0 words found")
         #expect(!buttons["submit"].isEnabled)
+        try #require(buttons["home"].waitForExistence(timeout: 7))
+        buttons["home"].tap()
+        buttons["time.60"].tap()
+    }
+
+    @Test func preferencesAndBoardConstraints() throws {
+        defer { app.terminate() }
+        try launch([])
+        let buttons = app.buttons
+        let sound = buttons["sound"]
+        let haptics = buttons["haptics"]
+        let originalSound = try #require(sound.value as? String)
+        let originalHaptics = try #require(haptics.value as? String)
+        let preview = app.staticTexts["boardPreview"]
+        let initial = preview.label
+        sound.tap()
+        #expect(sound.value as? String != originalSound)
+        #expect(haptics.value as? String == originalHaptics)
+        haptics.tap()
+        #expect(haptics.value as? String != originalHaptics)
+        buttons["time.90"].tap()
+        #expect(preview.label == initial)
+
+        let slider = app.descendants(matching: .any)["boardSlider"]
+        slider.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
+        for (size, maximum) in [(6, 112_800), (7, 290_700), (8, 729_800)] {
+            buttons["size.\(size)"].tap()
+            try #require(preview.waitForExistence(timeout: 5))
+            #expect(app.staticTexts["threshold"].label == maximum.formatted())
+        }
+        snapshot("Maximum threshold")
+        app.terminate()
+        try launch([])
+        #expect(buttons["size.8"].isSelected && buttons["time.90"].isSelected)
+        #expect(app.staticTexts["threshold"].label == 729_800.formatted())
+        #expect(sound.value as? String != originalSound)
+        #expect(haptics.value as? String != originalHaptics)
+        sound.tap()
+        haptics.tap()
+        slider.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5)).tap()
+        buttons["size.7"].tap()
+        buttons["time.60"].tap()
+        #expect(app.staticTexts["threshold"].label == "Any")
+        buttons["How to play"].tap()
+        try #require(buttons["Done"].waitForExistence(timeout: 3))
+        snapshot("How to play")
+        buttons["Done"].tap()
     }
 
     @Test func backgroundForfeitsPractice() throws {

@@ -9,6 +9,8 @@ struct HomeView: View {
     @Binding var size: Int
     @Binding var position: Double
     @Binding var seconds: Int
+    @Binding var sound: Bool
+    @Binding var haptics: Bool
     let start: (Board) -> Void
 
     @State private var loaded: (size: Int, index: BoardIndex)?
@@ -30,6 +32,14 @@ struct HomeView: View {
                 HStack {
                     IconKey(symbol: "questionmark", label: "How to play") { showGuide = true }
                     Spacer()
+                    IconKey(symbol: sound ? "speaker.wave.2.fill" : "speaker.slash.fill",
+                            label: "Sound", active: sound) { sound.toggle() }
+                        .accessibilityValue(sound ? "On" : "Off")
+                        .accessibilityIdentifier("sound")
+                    IconKey(symbol: haptics ? "iphone.radiowaves.left.and.right" : "iphone",
+                            label: "Haptics", active: haptics) { haptics.toggle() }
+                        .accessibilityValue(haptics ? "On" : "Off")
+                        .accessibilityIdentifier("haptics")
                 }
                 Spacer(minLength: 8)
                 Image(.wordmark)
@@ -38,7 +48,7 @@ struct HomeView: View {
                     .frame(width: width * (compact ? 0.69 : 0.75))
                     .shadow(color: .black.opacity(0.25), radius: 1, y: 4)
                     .accessibilityLabel("Anagram Arena")
-                    .background { TrackLines().frame(width: width) }
+                    .background { TrackLines().frame(width: width, height: width * 0.84) }
                 Spacer(minLength: 20)
                 VStack(spacing: compact ? 12 : 20) {
                     letterOptions(height: compact ? 49 : 55)
@@ -54,6 +64,9 @@ struct HomeView: View {
             .frame(width: width, height: height)
             .frame(maxWidth: .infinity)
         }
+        .sensoryFeedback(.selection, trigger: size) { _, _ in haptics }
+        .sensoryFeedback(.selection, trigger: seconds) { _, _ in haptics }
+        .sensoryFeedback(.selection, trigger: haptics) { _, enabled in enabled }
         .task(id: request) { await prepare(request) }
         .sheet(isPresented: $showCustomTime) {
             TimeEditor(seconds: $seconds, isCustom: isCustomTime)
@@ -144,6 +157,7 @@ struct HomeView: View {
             BoardSlider(position: $position)
                 .accessibilityLabel("Minimum board score")
                 .accessibilityValue(value)
+                .accessibilityIdentifier("boardSlider")
         }
     }
 
@@ -331,8 +345,9 @@ private struct PlayGuide: View {
 }
 
 #Preview {
-    HomeView(size: .constant(7), position: .constant(0), seconds: .constant(60)) { _ in }
-        .foregroundStyle(Ink.ivory)
-        .background { ArenaBackdrop() }
-        .preferredColorScheme(.dark)
+    HomeView(size: .constant(7), position: .constant(0), seconds: .constant(60),
+             sound: .constant(true), haptics: .constant(true)) { _ in }
+    .foregroundStyle(Ink.ivory)
+    .background { ArenaBackdrop() }
+    .preferredColorScheme(.dark)
 }

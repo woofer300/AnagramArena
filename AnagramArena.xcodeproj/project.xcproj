@@ -13,7 +13,21 @@
   "files": [
     { "kind": "folder", "path": "Resources", "target-membership": [ "AnagramArena" ] },
     { "path": "AGENTS.md" },
-    { "kind": "folder", "path": "AnagramArena", "target-membership": [ "AnagramArena" ] },
+    {
+      "kind": "folder",
+      "path": "AnagramArena",
+      "target-membership": [
+        "AnagramArena",
+      ],
+      "membership-exceptions": [
+        {
+          "target": "AnagramArena",
+          "exclusions": [
+            "Info.plist",
+          ],
+        },
+      ],
+    },
     { "kind": "folder", "path": "AnagramArenaTests", "target-membership": [ "AnagramArenaTests" ] },
     { "kind": "folder", "path": "AnagramArenaUITests", "target-membership": [ "AnagramArenaUITests" ] },
     { "path": "SPEC.md" },
@@ -46,12 +60,13 @@
         "DEVELOPMENT_TEAM": "4A2J4BR542",
         "ENABLE_PREVIEWS": "YES",
         "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_FILE": "AnagramArena/Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "Anagram Arena",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation": "YES",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents": "YES",
-        "INFOPLIST_KEY_UILaunchScreen_Generation": "YES",
         "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad": "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",
         "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone": "UIInterfaceOrientationPortrait",
+        "INFOPLIST_KEY_UIUserInterfaceStyle": "Dark",
         "LD_RUNPATH_SEARCH_PATHS": [
           "$(inherited)",
           "@executable_path/Frameworks",

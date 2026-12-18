@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PlayView: View {
     let session: PlaySession
+    let feedback: (SoundCue) -> Void
     @State private var moving = false
 
     var body: some View {
@@ -29,6 +30,9 @@ struct PlayView: View {
             }
         }
         .task { await session.countDown() }
+        .onChange(of: session.secondsLeft, initial: true) { _, seconds in
+            if let seconds, (1...3).contains(seconds) { feedback(.warning) }
+        }
         .task(id: session.motion.settlesAt) {
             let end = session.motion.settlesAt
             guard end > .now else { moving = false; return }
@@ -42,7 +46,7 @@ struct PlayView: View {
     }
 
     private func send(_ action: Round.Action) {
-        session.send(action)
+        if let event = session.send(action) { feedback(SoundCue(event)) }
     }
 
     private var topBar: some View {
