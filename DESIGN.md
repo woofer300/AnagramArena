@@ -1,0 +1,159 @@
+# Anagram Arena visual design
+
+Anagram Arena is a portrait, two-thumb word game. The top of the screen is for
+reading; the bottom is for playing. Keep the score easy to glance at, the
+letters easy to distinguish and the next tap available while the last one
+animates. The space above Submit belongs to feedback, not another panel.
+
+[SPEC.md](SPEC.md) defines behavior. This guide describes its visual expression.
+Start with the shared tokens and components in [ArenaStyle.swift](AnagramArena/ArenaStyle.swift)
+and the screen-specific views linked below. Reuse them rather than copying
+colors, drawing a second kind of key or adding a separate animation system.
+
+## Screen references
+
+| [Setup](docs/design/home.png) | [Timed play](docs/design/play-timed.png) | [Results](docs/design/results.png) | [Answers](docs/design/answers.png) |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/design/home.png" width="172" alt="Seven letters, 60 seconds and Any selected"> | <img src="docs/design/play-timed.png" width="172" alt="Seven bank tiles, disabled Submit and coral clock"> | <img src="docs/design/results.png" width="172" alt="Final score, progress bars, scored word and replay actions"> | <img src="docs/design/answers.png" width="172" alt="Missed filter selected with solutions grouped by length"> |
+
+- Setup: [Maximum threshold with sound and haptics off](docs/design/home-maximum.png), [Custom time](docs/design/custom-time.png), [How to play](docs/design/how-to-play.png).
+- Play: [Eight-letter practice with three tiles selected](docs/design/play-practice.png), [successful submission during score count-up](docs/design/play-feedback.png).
+- Results: [No words scored](docs/design/results-empty.png). Answers remains available.
+
+These are full-resolution iOS 27.3 Simulator captures from different rounds.
+Practice uses an iPhone SE (3rd generation), timed play and empty results an
+iPhone 18 Pro Max, and the other screens an iPhone 18 Pro. Board contents,
+scores and clock readings are examples, not fixtures.
+
+## Identity and color
+
+The slanted, two-line [Wordmark](AnagramArena/Assets.xcassets/Wordmark.imageset/Wordmark.svg)
+and the winged A on the [app icon](AnagramArena/Assets.xcassets/AppIcon.appiconset/Arena.png)
+carry the racing motif. Use `Image(.wordmark)` at its original aspect ratio.
+Keep ornament behind the wordmark and scores, away from the letters. Avoid
+textures, decorative avatars, extra cards and borders around whole sections.
+
+[ContentView](AnagramArena/ContentView.swift) sets dark appearance, ivory
+foreground and lime tint. Use `Ink` in code. Hex values are rounded sRGB
+references before gradients, opacity or compositing.
+
+| Token | sRGB | Role |
+| --- | --- | --- |
+| `Ink.deep` | `#08191E` | `ArenaNight` asset, launch background, dark text on light keys, inset fields and Answers |
+| `Ink.surface` | `#153539` | Upper backdrop, dark keys, setup sheets and bank outlines |
+| `Ink.edge` | `#38595C` | Word slots, slider track, progress tracks and row dividers |
+| `Ink.ivory` | `#FFFAEB` | Primary text, bank tiles, selected setup options and filters |
+| `Ink.secondary` | `#B0C9C7` | Word count, preview, inactive icons and Missed labels |
+| `Ink.lime` | `#CAFA62` | `AccentColor` asset, primary actions, selected letters, points and successful submissions |
+| `Ink.mint` | `#6BE8C7` | Secondary actions, Practice, word progress, Found labels and duplicates |
+| `Ink.coral` | `#FF9475` | Invalid submissions and the last five seconds |
+
+`ArenaBackdrop` fills the safe areas with a vertical gradient from surface
+through deep to `#051317`. A 13% mint glow sits at 50% across and 24% down,
+fading over 42% of the height. `TrackLines` draws five faint, 1 pt elliptical
+lanes, 11 pt apart, rotated -14 degrees. Both layers ignore touches.
+
+## Typography
+
+Sizes and spacing are in points. Paired values below are **regular / compact**.
+Compact means the available `GeometryReader` height is **under 680 pt**, not a
+particular device, width or size class.
+
+| SwiftUI style | Use |
+| --- | --- |
+| `.arena(size)` | Fixed-size Avenir Next Demi Bold. Guide copy 17 with 3 line spacing, field units 16, empty-state help 15, answer status 14. |
+| `.arenaBold(size)` | Fixed-size Avenir Next Bold. Sheet titles 26 (Custom time 23), list title 22, word count 20, feedback 19, words 18 with 0.8 tracking, setup labels 17, filters 15. |
+| `.numerals(size, weight:)` | Rounded system face with monospaced digits, bold by default. Clock 32, time choices and threshold 18, row points 17, percentages 16. Use heavy for letter count choices (24) and scores. |
+| `ArenaCaption` | Lime uppercase 14 bold, tracking 2. Mirrored pairs of 24 and 16 pt strokes flank Score and Final score. |
+
+Keep scores on one line in fixed-height frames. The live score's type size is
+26% of the play width, capped at 110 / 83, with -2 tracking in a 129 / 102 pt
+frame. Final score uses 85 / 67 in a 100 / 80 pt frame. Both may shrink to 55%.
+The word count also uses monospaced digits. Use SF Symbols for controls,
+not emoji or a second display font.
+
+## Components and states
+
+- **KeyFace** layers a vertical gradient over a darker bottom edge. Use continuous rounded corners, a white inner stroke (12% on dark and disabled, 42% on light faces) and a 22% black shadow with radius 2 and y-offset 2.
+- **KeyTone** pairs `.dark` with ivory text, `.ivory` and `.lime` with deep text, and `.disabled` with a gray face and gray text. An ivory setup choice means selected; in play, ivory means available and lime means selected.
+- **KeyStyle** defaults to a 64 pt high lime key, radius 19, depth 5, bold 23 label. A press moves the label and face down by 65% of the depth without moving adjacent controls. Setup choices use radius 14 and depth 3. Submit and tiles use `KeyFace` with stationary `TapTarget`s instead of a release-driven button press.
+- **IconKey** places an 18 pt semibold symbol in a 40 pt translucent deep circle with a fine white rim and a 44 pt square hit area. Off states change both symbol and color. Keep accessible names, On/Off values and selected traits on choices.
+- **BoardSlider** has a 6 pt capsule track, lime fill, three quarter marks and a 28 pt ivory thumb in a 44 pt contact area. Support tap, drag and accessibility adjustment. The exact threshold is right-aligned in lime; the far left reads **Any**.
+
+## Layout and spacing
+
+Keep content centered within the safe area. `W` is the available width capped
+per screen, `H` is the available height. The backdrop extends beyond both.
+
+| Screen | Width cap | Side inset | Top | Bottom |
+| --- | ---: | --- | --- | --- |
+| Setup | 480 | 6.4% of W | 10 | 24 / 18 |
+| Play | 520 | 20 for the top bar, 10 for the board | 16 / 8 | `max(24, 0.067 * H)` |
+| Results | 500 | 5.5% of W | 26 / 14 | 22 / 14 |
+
+### [Setup and sheets](AnagramArena/HomeView.swift)
+
+- Help sits at top left; sound and haptics sit at top right. Center the wordmark at 75% / 69% of W with flexible space above and below.
+- Stack Letters, Time limit and Minimum board score with 20 / 12 pt gaps. Options are 55 / 49 high with 9 pt gaps for letters and 7 for times. The infinity choice changes the title to Untimed practice. Custom changes from mint to lime and shows the selected seconds when active.
+- Reserve a 23 pt line above the 68 / 60 pt Start key. Show a spinner and disable Start during preparation, then show a lime trophy and the rounded maximum, never the letters. A load error replaces Start with Try again.
+- Custom time uses a surface sheet with a 268 pt detent, drag handle, 24 pt side insets and 18 pt gaps. Focus the number pad in a deep, radius-14 field. Set time stays disabled until the entry is a positive whole number. The setup behind it stays still.
+- How to play uses a surface sheet with 24 pt padding, a fixed heading and scrolling copy. The points table sits on a deep inset with radius 16. Both sheets use an `IconKey` close control at top right.
+
+### [Play](AnagramArena/Play/PlayView.swift) and [tile board](AnagramArena/Play/TileBoard.swift)
+
+The 48 pt top bar pairs Shuffle (58 wide) with a right-aligned `MM:SS` clock.
+Practice replaces the clock with a mint infinity label and a 96 pt Finish key.
+Center the score and count between flexible spacers. Reserve `min(150, 0.18 * H)`
+for feedback. No keyboard, scrolling, running word list or shifting controls.
+
+Submit is 93% of the board width, 63 / 56 high, with a bold 24 label and
+15 / 11 pt stack spacing above the rows. The word row sits directly above the
+bank. Every letter has a column in both rows, even when its home is empty.
+
+| Board dimension | Rule |
+| --- | --- |
+| Column pitch `P` | `(W - 20) / letterCount`; both rows use the same centers |
+| Tile width | `P - 4` below 52 pt pitch, otherwise `P - 5` |
+| Tile height | `0.68 * P + 34`, capped at 79 / 61 |
+| Row pitch | Tile height plus 13 / 10 |
+| Face and letter | Radius `min(13, 0.23 * P)`, depth 5; bold uppercase at `min(0.76 * tileWidth, 0.58 * tileHeight)` |
+
+Empty word slots use 31% black, a 1.4 pt edge outline and a short 3 pt
+baseline. Empty bank homes use 18% black and a surface outline, no baseline.
+Hit areas include the gutters. Only occupied slots expose letter buttons;
+moving artwork is hidden from hit testing and accessibility.
+
+### [Results and Answers](AnagramArena/ResultsView.swift)
+
+- Use 18 / 12 pt section gaps. Follow Final score with two 5 pt progress tracks, 15 pt apart. Pair exact totals with right-aligned percentages: lime for points, mint for words.
+- Place the mint Answers action beside **Your words**. Only the scored list scrolls. Sort by points descending, then alphabetically. With no scored words, center the dashed tile and guidance in the same space.
+- Anchor New board (62 / 54 high) above Replay this board and Home (dark, 50 high). Use 12 pt between rows and 10 between secondary keys. A new board shows a spinner and disables actions while loading.
+- Answers is a deep sheet with 20 pt side insets and 16 pt stack spacing. All, Missed and Found show counts on 45 pt keys. Default to All. Pin 38 pt length headers, longest first, and return to the top on filter changes.
+- Reuse `WordRow`: 48 high with a 1 pt divider and a 61 pt trailing points column. Points are lime in results and ivory in Answers. A mint filled check and **Found**, or a muted open circle and **Missed**, distinguish status without relying on color. Use the masked display word in rows, accessibility labels and feedback, never on tiles.
+
+## Input and motion
+
+[PlayMotion](AnagramArena/Play/PlayMotion.swift) samples elapsed time with
+`ContinuousClock`. `MotionFrames` redraws only the moving layers. Never wait
+for a visual or audio completion before accepting the next action.
+
+- **Touch-down:** Each finger acts once on its logical slot. No drag selection. A bank tile moves to the first open word slot, leaving its home empty. Tapping a selected letter returns it and shifts later letters left. Submit is gray for 0-2 letters and lime at 3+, regardless of validity. Submission clears the selection immediately. Shuffle clears it and reassigns all homes together.
+- **Tiles:** Move all affected tiles simultaneously in straight lines for 220 ms. Advance by `1 - pow(0.6, dt * 60)` of the remaining distance per frame (`dt` in seconds), then snap to destination. Retarget from the current visual position. No bounce, rotation or scaling.
+- **Score:** Update the actual score, accessible value and word count immediately. Animate the displayed number by `1 - pow(0.9, dt * 60)` of the remaining difference. Retarget from the displayed curve and settle exactly when within half a point.
+- **Messages:** Center each line for one second. Move from 80% to 45% down the reserved area, fading with `1 - progress * progress`. Stagger older lines upward by up to 31 pt per line. Use lime for `POLLS (+1200)`, mint for `HOG (Already used)` and coral for `UHOE (Not in the vocabulary)`.
+- **Timing and feel:** Start directly in play. The clock turns coral at five seconds; subtle audio cues occur at three, two and one. [GameAudio](AnagramArena/Play/GameAudio.swift) supplies short preloaded sounds. Pair taps with light impacts and emphasize start, shuffle, scoring and finish. Sound and haptics are independent; sound respects silent mode.
+
+## Updating the references
+
+For an intentional change, compare the rendered screen with the relevant
+[captures](docs/design/) before replacing them. Check eight letters on a compact
+phone and seven on a large one. Compare alignment, contrast, reach and states,
+not randomized letters or a particular frame of a score animation.
+
+Use the PNG attachments from [AnagramArenaUITests](AnagramArenaUITests/AnagramArenaUITests.swift):
+`preferencesAndBoardConstraints()` for setup settings and help, `customTimedRound()`
+for custom time and timed play, and `practiceAnswersAndReplay()` for selection,
+feedback, Answers and scored results. Capture default setup after the trophy
+appears. For an empty result, finish a round without scoring. Keep the full
+portrait frame, use the existing filenames and keep documentation images out
+of the app bundle.
