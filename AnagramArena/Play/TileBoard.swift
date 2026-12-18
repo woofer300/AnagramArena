@@ -1,0 +1,133 @@
+import SwiftUI
+import UIKit
+
+struct TileBoard: View {
+    let round: Round
+    let flights: [TileFlight]
+    let time: ContinuousClock.Instant
+    let width: CGFloat
+    let compact: Bool
+    let send: (Round.Action) -> Void
+
+    private var pitch: CGFloat { width / CGFloat(round.board.letters.count) }
+    private var keyWidth: CGFloat { pitch - (pitch < 52 ? 4 : 5) }
+    private var keyHeight: CGFloat { min(compact ? 61 : 79, pitch * 0.68 + 34) }
+    private var rowPitch: CGFloat { keyHeight + (compact ? 10 : 13) }
+    private var radius: CGFloat { min(13, pitch * 0.23) }
+
+    var body: some View {
+        VStack(spacing: compact ? 11 : 15) {
+            submit
+            ZStack {
+                ForEach(round.homes.indices, id: \.self) { column in
+                    slot(.word(column), column: column, row: 0)
+                    slot(.bank(column), column: column, row: 1)
+                }
+                ForEach(round.board.letters.indices, id: \.self) { id in
+                    let point = flights[id].position(at: time)
+                    tile(id)
+                        .position(center(column: point.x, row: point.y))
+                        .zIndex(flights[id].start + TileFlight.duration > time ? 1 : 0)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(width: width, height: rowPitch * 2)
+        }
+    }
+
+    private func center(column: CGFloat, row: CGFloat) -> CGPoint {
+        CGPoint(x: (column + 0.5) * pitch, y: (row + 0.5) * rowPitch)
+    }
+
+    private var submit: some View {
+        let tone: KeyTone = round.canSubmit ? .lime : .disabled
+        return ZStack {
+            KeyFace(tone: tone, radius: 19, depth: 5)
+            Text("Submit")
+                .font(.arenaBold(24))
+                .foregroundStyle(tone.text)
+                .padding(.bottom, 5)
+                .accessibilityHidden(true)
+            TapTarget(label: "Submit", identifier: "submit", enabled: round.canSubmit) { send(.submit) }
+        }
+        .frame(width: width * 0.93, height: compact ? 56 : 63)
+    }
+
+    private func slot(_ slot: Round.Slot, column: Int, row: Int) -> some View {
+        let id = round.tile(at: slot)
+        let name = row == 0 ? "Word" : "Bank"
+        let label = id.map { "\(round.board.letters[$0]), \(name) \(column + 1)" }
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return ZStack {
+            shape.fill(.black.opacity(row == 0 ? 0.31 : 0.18))
+                .overlay { shape.strokeBorder(row == 0 ? Ink.edge : Ink.surface, lineWidth: 1.4) }
+                .frame(width: keyWidth, height: keyHeight)
+            if row == 0 {
+                Capsule().fill(Ink.edge).frame(width: keyWidth * 0.31, height: 3)
+                    .offset(y: keyHeight * 0.24)
+            }
+            TapTarget(label: label, identifier: "\(name.lowercased()).\(column)") {
+                send(.tap(slot))
+            }
+        }
+        .frame(width: pitch, height: rowPitch)
+        .position(center(column: CGFloat(column), row: CGFloat(row)))
+    }
+
+    private func tile(_ id: Int) -> some View {
+        ZStack {
+            KeyFace(tone: round.selection.contains(id) ? .lime : .ivory, radius: radius, depth: 5)
+            Text(String(round.board.letters[id]))
+                .font(.arenaBold(min(keyWidth * 0.76, keyHeight * 0.58)))
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
+                .foregroundStyle(Ink.deep)
+                .padding(.bottom, 4)
+        }
+        .frame(width: keyWidth, height: keyHeight)
+    }
+}
+
+/// Stationary contact areas include the gutters. Each finger acts on touch-down
+/// once; moving over other tiles does nothing. The engine checks availability
+/// synchronously, even if UIKit hasn't rendered the new labels or traits yet.
+private struct TapTarget: UIViewRepresentable {
+    let label: String?
+    let identifier: String
+    var enabled = true
+    let action: () -> Void
+
+    func makeUIView(context: Context) -> ContactView {
+        let view = ContactView()
+        view.isMultipleTouchEnabled = true
+        return view
+    }
+
+    func updateUIView(_ view: ContactView, context: Context) {
+        view.action = action
+        view.isAccessibilityElement = label != nil
+        view.accessibilityElementsHidden = label == nil
+        view.accessibilityLabel = label
+        view.accessibilityIdentifier = label == nil ? nil : identifier
+        view.accessibilityTraits = label == nil ? [] : (enabled ? .button : [.button, .notEnabled])
+    }
+
+    final class ContactView: UIView {
+        var action: (() -> Void)?
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            for _ in touches { action?() }
+        }
+
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {}
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {}
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {}
+
+        override func accessibilityActivate() -> Bool {
+            guard !accessibilityTraits.contains(.notEnabled) else { return false }
+            action?()
+            return true
+        }
+    }
+}
