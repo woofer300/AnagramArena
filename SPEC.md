@@ -1,0 +1,60 @@
+# Anagram Arena — first playable release
+
+Build the complete offline solo game in the existing AnagramArena iOS project. Use “Anagram Arena” as the display name. The main success criterion is how it feels to enter several words back-to-back with two thumbs. The player should never have to wait for an animation, sound, or score update to finish.
+
+Use Swift and SwiftUI. Keep game logic independent of rendering. Preserve the existing bundle ID, signing, and test targets. Future versions will use SwiftData for history and GameKit for asynchronous 1v1 matches with identical boards and hidden scores. For now, keep the board, rules and round result easy to reuse. Defer multiplayer, accounts, history, aggregate stats, and infrastructure. No placeholder tabs.
+
+## Start a round
+
+- Make the home screen a compact game setup with one obvious Start button. Default to 7 letters and 60 seconds. Offer 6, 7, or 8 letters, 30/60/90/120 seconds, custom positive whole seconds, and untimed practice. Remember preferences locally.
+- Provide a nonlinear “Minimum board score” slider. Use the selected size’s actual distribution. At the far left show “Any” (threshold 0, default). For a positive normalized position p, show the exact score at index round(p × (N − 1)) of the sorted board array. The midpoint is the median, the right endpoint the maximum. Preserve slider position when switching sizes and recompute the threshold. Do not label this as difficulty.
+- Select a qualifying board before play. Show its actual maximum rounded to the nearest thousand, e.g. “≈51k max score”. Hide letters and solutions. Keep that board stable through view updates, timer changes and Start. Changing board constraints should prepare a fresh qualifying board. Never start the clock while loading.
+- Start immediately with the board visible and interactive. No countdown or pause. Use a monotonic deadline. Stop accepting input at expiry, even if the timer display hasn't refreshed. Backgrounding the app mid-round forfeits it. A transient inactive state alone does not. Never restore a forfeited game. Provide a Finish action in untimed practice.
+
+## Dictionary and board generation
+
+- Bundle Resources/anagram_arena_words.txt and Resources/slurs.txt. Both are uppercase, one entry per line. Inspect them programmatically without dumping their contents into context. The supplied dictionary is authoritative. No additional spelling rules, network lookups or manual boards.
+- Each eligible board is a unique multiset of letters with at least one full-length dictionary solution. Allow repeats. A word can use each tile at most once per submission. All unique constructible dictionary words of length 3 through board size count, including censored words.
+- Award 100 / 400 / 1200 / 2000 / 3000 / 4200 points for lengths 3 / 4 / 5 / 6 / 7 / 8 respectively. The board maximum is the sum for every unique solution. This is the sole quality metric.
+
+### Offline index and runtime selection
+
+1. Write and run a reproducible Python 3 standard-library script under Scripts/. Group unique dictionary words by sorted letters, retaining repetitions. Each distinct 6–8 letter key is a board. MASTER, STREAM and TAMERS all give the single board AEMRST.
+2. For each board enumerate distinct sorted letter subsets of lengths 3 through N, respecting multiplicity. Sum each subset’s dictionary bucket size times its word score. Count each spelling once even if identical tiles can form it several ways.
+3. Generate and bundle Resources/boards_6.csv, boards_7.csv and boards_8.csv. Each row is score,letters with no header, e.g. 55700,ELLNOPS. Sort numerically by score ascending, then alphabetically by key. Include the generated files so normal Xcode builds need no Python. Document how to regenerate when scoring or vocabulary changes.
+4. Load each index once as needed. Binary-search for the first score ≥ the threshold, then sample an index uniformly from that position through the end. Include every tie, even at the maximum. Shuffle the chosen letters for display. Never retry random boards until one qualifies.
+5. Build a sorted-letter dictionary lookup once off the main thread. Derive answers for the selected board on demand using the same distinct-subset logic. Keep validation in memory and avoid per-tap I/O.
+
+## Gameplay layout and visual direction
+
+Design an original, polished portrait iPhone game. Aim for a modern competitive feel with crisp dimensional tiles, excellent contrast, a restrained palette and clear type hierarchy. Choose a coherent visual style. Avoid faux wood, paper textures, busy backgrounds, decorative avatars and unnecessary panels. Use these spatial relationships as functional requirements.
+
+- Top safe area: shuffle at upper left, a steady, readable MM:SS timer at upper right. Make untimed mode clear.
+- Upper middle: a prominent score with a smaller count of unique words found. Use stable-width numerals. Reserve space for floating feedback without shifting the controls or obscuring the letters. No running word list.
+- Lower half: a wide, centered Submit button immediately above two closely spaced, aligned horizontal rows. The upper row is the word being built, with one visible slot per board letter. The lower row is the bank. Both rows span nearly the full width, with matching column centers. Keep them comfortably above the home indicator and within thumb reach.
+- Fit all 6–8 tiles in one row on compact and large iPhones. Prioritize generous hit areas, tight spacing and legibility. Keep controls stationary throughout play. No scrolling or keyboard in gameplay.
+
+## Input, motion and feedback
+
+- Tap only. Each tile has a stable identity and a distinct randomly assigned bank home, including identical letters. Tap a bank tile to append it to the first open word slot. Its home stays empty. Tap any selected tile to return it home and close the gap by shifting later selected tiles left.
+- Shuffle clears the word and reassigns all homes in one simultaneous movement, including selected tiles. It never changes the underlying letters, timer, or found words.
+- Submit is disabled and greyed out for 0–2 letters. At 3+ letters enable it regardless of validity. Only explicit submission evaluates a word. Every submission immediately clears selection and returns tiles home. Only a new valid word scores and increments the count. Duplicates and invalid words have no penalty. Use these exact feedback formats:
+  - POLLS (+1200)
+  - HOG (Already used)
+  - UHOE (Not in the vocabulary)
+- Use only slurs.txt for case-insensitive whole-word display masking. Preserve the first letter and replace each remaining letter with an asterisk in floating feedback, results and Answers. Keep the raw word for validation, deduplication and scoring. Never mask individual tiles.
+- Update logical state, hit testing, button availability and word count immediately. Tile movement takes 220 ms in either direction, straight-line exponential ease-out. Each frame advance by `1 - pow(0.6, dt * 60)` of the remaining distance, with dt in seconds. Snap at completion. No bounce, rotation or scaling. Move affected tiles together on submit and shuffle. Interrupt in-flight motion from the current visual position. Rapid taps must never drop input, duplicate tiles or let stale completions overwrite state.
+- Animate the displayed score using `1 - pow(0.9, dt * 60)` of the remaining difference per frame. Settle exactly on the target. Keep the actual score separate. Float feedback upward and fade over 1 second. Allow overlapping messages and stagger their positions for readability. All animation timing must be frame-rate independent.
+- Use short, original or licensed, preloaded sounds. Give selection and return complementary soft clicks, shuffle a quick flutter, valid submissions a satisfying tonal accent that rises with word length, duplicates a muted double tap, and invalid entries a soft low tone. Add a subtle final-seconds cue and a distinct finish sound. Avoid queued audio, harsh buzzers and continuous ticking. Use light haptics and independent sound/haptic toggles. Respect silent mode.
+
+## Results
+
+Show the final score, exact maximum, unique words found, total possible words and percentages of points and words captured. Show a scrollable list of scored words with individual values, highest points first, alphabetical within ties. An Answers button beside the list heading opens a sheet with all solutions and a Found/Missed distinction. Make missed words easy to browse. Offer New board with the same settings, Replay this board, and Home. Replay resets score, timer and submissions.
+
+## Verification
+
+For 6 / 7 / 8 letters respectively, check 17,058 / 27,555 / 36,549 distinct boards and maximum scores of 112,800 / 290,700 / 729,800. Check sorted order, percentile endpoints, ties and agreement between Python scores and Swift solutions on sampled boards.
+
+Use Swift Testing for the engine. Check repeated tiles, removing a middle tile, shuffling mid-word, rapid resubmission, duplicates, invalid words, masking, timer boundaries, forfeits, and threshold extremes at every size. With the supplied dictionary, POLLENS must yield 93 unique words worth 55,700 points, preview ≈56k, and accept POLLS for 1,200 exactly once. TRIANGLE must yield 435 words worth 446,900 points. Use these as tests, never hardcode results in the app.
+
+Build and run the app. Exercise a short round through results, Answers and replay. Inspect a compact iPhone at 8 letters and a larger iPhone at 7. Verify resources load from the app bundle and controls fit. Report what you actually ran, failures, and anything requiring physical-device playtesting.
