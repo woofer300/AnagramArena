@@ -3,8 +3,7 @@ import UIKit
 
 struct TileBoard: View {
     let round: Round
-    let flights: [TileFlight]
-    let time: ContinuousClock.Instant
+    let motion: PlayMotion
     let width: CGFloat
     let compact: Bool
     let send: (Round.Action) -> Void
@@ -23,14 +22,19 @@ struct TileBoard: View {
                     slot(.word(column), column: column, row: 0)
                     slot(.bank(column), column: column, row: 1)
                 }
-                ForEach(round.board.letters.indices, id: \.self) { id in
-                    let point = flights[id].position(at: time)
-                    tile(id)
-                        .position(center(column: point.x, row: point.y))
-                        .zIndex(flights[id].start + TileFlight.duration > time ? 1 : 0)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+                MotionFrames(through: motion.tilesEnd) { time in
+                    ZStack {
+                        ForEach(round.board.letters.indices, id: \.self) { id in
+                            let flight = motion.flights[id]
+                            let point = flight.position(at: time)
+                            tile(id)
+                                .position(center(column: point.x, row: point.y))
+                                .zIndex(point == flight.destination ? 0 : 1)
+                        }
+                    }
                 }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
             .frame(width: width, height: rowPitch * 2)
         }

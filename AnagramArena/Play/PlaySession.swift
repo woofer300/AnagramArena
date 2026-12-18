@@ -1,4 +1,4 @@
-import Observation
+import SwiftUI
 
 @Observable
 final class PlaySession {
@@ -20,7 +20,15 @@ final class PlaySession {
         return event
     }
 
-    func refresh(at time: ContinuousClock.Instant = .now) {
+    func handleScene(_ phase: ScenePhase, at time: ContinuousClock.Instant = .now) {
+        if phase == .background {
+            send(.forfeit, at: time)
+        } else if phase == .active {
+            refresh(at: time)
+        }
+    }
+
+    private func refresh(at time: ContinuousClock.Instant = .now) {
         round.checkTime(at: time)
         secondsLeft = round.secondsLeft(at: time)
     }

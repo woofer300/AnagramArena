@@ -40,16 +40,21 @@ actor BoardLibrary {
 
     func board(for entry: BoardIndex.Entry) throws -> Board {
         try Task.checkCancellation()
-        if vocabulary == nil {
-            vocabulary = try Vocabulary(
-                words: text("anagram_arena_words", extension: "txt"),
-                mask: WordMask(text("slurs", extension: "txt").split(separator: "\n").map(String.init))
-            )
-        }
+        let lookup = try loadVocabulary()
         try Task.checkCancellation()
-        let board = vocabulary!.board(key: entry.key)
+        let board = lookup.board(key: entry.key)
         guard board.maximum == entry.score else { throw LoadError.scoreMismatch }
         return board
+    }
+
+    private func loadVocabulary() throws -> Vocabulary {
+        if let vocabulary { return vocabulary }
+        let lookup = try Vocabulary(
+            words: text("anagram_arena_words", extension: "txt"),
+            mask: WordMask(text("slurs", extension: "txt").split(separator: "\n").map(String.init))
+        )
+        vocabulary = lookup
+        return lookup
     }
 }
 

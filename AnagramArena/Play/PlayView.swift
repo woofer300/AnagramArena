@@ -1,47 +1,58 @@
 import SwiftUI
 
+/// Redraw only the moving layer, never the touch targets. An old completion
+/// cannot pause a newer flight because its deadline won't match.
+struct MotionFrames<Content: View>: View {
+    let through: ContinuousClock.Instant
+    @ViewBuilder let content: (ContinuousClock.Instant) -> Content
+    @State private var completed: ContinuousClock.Instant?
+
+    var body: some View {
+        TimelineView(.animation(paused: completed == through)) { _ in
+            content(.now)
+        }
+        .task(id: through) {
+            do {
+                try await Task.sleep(until: through, clock: .continuous)
+                try Task.checkCancellation()
+                completed = through
+            } catch {}
+        }
+    }
+}
+
 struct PlayView: View {
     let session: PlaySession
     let feedback: (SoundCue) -> Void
-    @State private var moving = false
 
     var body: some View {
         GeometryReader { proxy in
             let width = min(520, proxy.size.width)
             let height = proxy.size.height
             let compact = height < 680
-            TimelineView(.animation(paused: !moving)) { _ in
-                let now = ContinuousClock.now
-                VStack(spacing: 0) {
-                    topBar
-                        .padding(.horizontal, 20)
-                        .padding(.top, compact ? 8 : 16)
-                    Spacer(minLength: 0)
-                    scoreboard(now: now, width: width, compact: compact)
-                    Spacer(minLength: 0)
-                    feedback(now: now)
-                        .frame(height: min(150, height * 0.18))
-                    TileBoard(round: session.round, flights: session.motion.flights, time: now,
-                              width: width - 20, compact: compact, send: send)
-                        .padding(.bottom, max(24, height * 0.067))
+            VStack(spacing: 0) {
+                topBar
+                    .padding(.horizontal, 20)
+                    .padding(.top, compact ? 8 : 16)
+                MotionFrames(through: session.motion.feedbackEnd) { now in
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        scoreboard(now: now, width: width, compact: compact)
+                        Spacer(minLength: 0)
+                        feedback(now: now)
+                            .frame(height: min(150, height * 0.18))
+                    }
                 }
-                .frame(width: width, height: height)
-                .frame(maxWidth: .infinity)
+                TileBoard(round: session.round, motion: session.motion,
+                          width: width - 20, compact: compact, send: send)
+                    .padding(.bottom, max(24, height * 0.067))
             }
+            .frame(width: width, height: height)
+            .frame(maxWidth: .infinity)
         }
         .task { await session.countDown() }
         .onChange(of: session.secondsLeft, initial: true) { _, seconds in
             if let seconds, (1...3).contains(seconds) { feedback(.warning) }
-        }
-        .task(id: session.motion.settlesAt) {
-            let end = session.motion.settlesAt
-            guard end > .now else { moving = false; return }
-            moving = true
-            do {
-                try await Task.sleep(until: end + .milliseconds(20), clock: .continuous)
-                try Task.checkCancellation()
-                moving = false
-            } catch {}
         }
     }
 
@@ -124,7 +135,7 @@ struct PlayView: View {
                     let age = message.progress(at: now)
                     if age < 1 {
                         let index = messages[0].id - message.id
-                        let dy = CGFloat(index) * min(31, height * 0.54 / CGFloat(max(1, messages.count - 1)))
+                        let dy = CGFloat(index) * min(31, height * 0.4 / CGFloat(max(1, messages.count - 1)))
                         Text(message.submission.message)
                             .font(.arenaBold(19))
                             .lineLimit(1)

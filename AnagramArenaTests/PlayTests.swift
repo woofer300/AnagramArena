@@ -1,4 +1,5 @@
 import CoreGraphics
+import SwiftUI
 import Testing
 @testable import AnagramArena
 
@@ -15,6 +16,28 @@ struct PlayTests {
         #expect(PlayView.clockText(6001) == "100:01")
         #expect(PlayView.clockText(120) == "02:00")
         #expect(PlayView.clockText(5) == "00:05")
+    }
+
+    @Test func inactiveDoesNotPauseOrForfeit() {
+        let now = ContinuousClock.now
+        let session = PlaySession(board: board, seconds: 8, at: now)
+        session.send(.tap(.bank(1)), at: now)
+        session.handleScene(.inactive, at: now + .seconds(1))
+        session.handleScene(.active, at: now + .milliseconds(4_200))
+        #expect(session.round.end == nil)
+        #expect(session.round.selection.count == 1)
+        #expect(session.secondsLeft == 4)
+        session.handleScene(.inactive, at: now + .seconds(5))
+        session.handleScene(.active, at: now + .seconds(8))
+        #expect(session.round.end == .timeUp)
+        #expect(session.secondsLeft == 0)
+
+        let practice = PlaySession(board: board, seconds: nil, at: now)
+        practice.handleScene(.inactive, at: now)
+        practice.handleScene(.background, at: now)
+        practice.handleScene(.active, at: now + .seconds(10))
+        #expect(practice.round.end == .forfeited)
+        #expect(practice.round.result == nil)
     }
 
     @Test func uninterruptedAndRetargetedMotion() {
@@ -68,5 +91,23 @@ struct PlayTests {
         #expect(session.round.score == 200)
         #expect(session.round.found.count == 2)
         #expect(session.motion.score.value(at: now + .seconds(2)) == 200)
+    }
+
+    @Test func effectsAreShortAndSuccessRisesWithLength() {
+        for cue in SoundCue.all {
+            let pcm = cue.samples()
+            let peak = pcm.lazy.map { abs($0) }.max() ?? 0
+            #expect(peak > 0 && peak < 1)
+            #expect(pcm.first == 0 && pcm.last == 0)
+            #expect(pcm.count < SoundCue.sampleRate / 2)
+        }
+        // Estimate fundamental pitch before the second note enters.
+        let crossings = (3...8).map { length in
+            let samples = SoundCue.score(length).samples().prefix(SoundCue.sampleRate * 30 / 1_000)
+            return zip(samples, samples.dropFirst()).count { $0 < 0 && $1 >= 0 }
+        }
+        for (low, high) in zip(crossings, crossings.dropFirst()) {
+            #expect(low < high)
+        }
     }
 }

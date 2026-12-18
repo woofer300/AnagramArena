@@ -49,12 +49,8 @@ struct ContentView: View {
         }
         .onChange(of: phase) { _, phase in
             guard case .playing(let session) = screen else { return }
-            if phase == .background {
-                session.send(.forfeit)
-                end(session)
-            } else if phase == .active {
-                session.refresh()
-            }
+            session.handleScene(phase)
+            if session.round.end != nil { end(session) }
         }
     }
 

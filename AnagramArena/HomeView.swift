@@ -64,6 +64,7 @@ struct HomeView: View {
             .frame(width: width, height: height)
             .frame(maxWidth: .infinity)
         }
+        .ignoresSafeArea(.keyboard, edges: .bottom)
         .sensoryFeedback(.selection, trigger: size) { _, _ in haptics }
         .sensoryFeedback(.selection, trigger: seconds) { _, _ in haptics }
         .sensoryFeedback(.selection, trigger: haptics) { _, enabled in enabled }
@@ -315,7 +316,7 @@ private struct PlayGuide: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("Tap letters to build a word, then tap Submit. You can use each tile once per word. Tap a letter in your word to put it back.")
+                    Text("Tap at least three letters to build a word, then tap Submit. Use each tile once per word. Tap a selected letter to put it back.")
                     Text("Shuffle clears your word and rearranges the bank. Only new words score. There\u{2019}s no penalty for a miss.")
                     Text("Points per word").font(.arenaBold(20))
                     VStack(spacing: 10) {

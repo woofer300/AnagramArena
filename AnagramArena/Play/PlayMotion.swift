@@ -60,7 +60,8 @@ struct PlayMotion {
     private(set) var flights: [TileFlight]
     private(set) var score: ScoreMotion
     private(set) var messages: [FloatingMessage] = []
-    private(set) var settlesAt: ContinuousClock.Instant
+    private(set) var tilesEnd: ContinuousClock.Instant
+    private(set) var feedbackEnd: ContinuousClock.Instant
     private var nextID = 0
 
     init(round: Round, at now: ContinuousClock.Instant) {
@@ -69,7 +70,8 @@ struct PlayMotion {
             return TileFlight(origin: point, destination: point, start: now)
         }
         score = ScoreMotion(origin: 0, target: round.score, start: now)
-        settlesAt = now
+        tilesEnd = now
+        feedbackEnd = now
     }
 
     mutating func update(round: Round, event: Round.Event, at now: ContinuousClock.Instant) {
@@ -79,16 +81,15 @@ struct PlayMotion {
             guard previous.destination != target else { continue }
             flights[id] = TileFlight(origin: previous.position(at: now), destination: target, start: now)
         }
-        settlesAt = max(settlesAt, now + TileFlight.duration)
+        tilesEnd = now + TileFlight.duration
         if case .submitted(let submission) = event {
             messages.removeAll { $0.progress(at: now) >= 1 }
             messages.insert(FloatingMessage(id: nextID, submission: submission, start: now), at: 0)
             nextID += 1
-            settlesAt = max(settlesAt, now + .seconds(1))
             if score.target != round.score {
                 score = ScoreMotion(origin: score.value(at: now), target: round.score, start: now)
-                settlesAt = max(settlesAt, score.end)
             }
+            feedbackEnd = max(now + .seconds(1), score.end)
         }
     }
 }
