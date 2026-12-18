@@ -1,0 +1,91 @@
+import Foundation
+
+/// Owns the immutable vocabulary and per-size caches away from the main actor.
+actor BoardLibrary {
+    static let shared = BoardLibrary()
+
+    private var indexes: [Int: BoardIndex] = [:]
+    private var vocabulary: Vocabulary?
+
+    enum LoadError: Error {
+        case missingResource(String)
+        case invalidIndex
+        case scoreMismatch
+    }
+
+    private func text(_ name: String, extension ext: String) throws -> String {
+        guard let url = Bundle.main.url(forResource: name, withExtension: ext) else {
+            throw LoadError.missingResource(name)
+        }
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    func index(for size: Int) throws -> BoardIndex {
+        if let index = indexes[size] { return index }
+
+        let csv = try text("boards_\(size)", extension: "csv")
+        let entries = try csv.split(separator: "\n").map { row in
+            guard let comma = row.firstIndex(of: ","), let score = Int(row[..<comma]) else {
+                throw LoadError.invalidIndex
+            }
+            let key = String(row[row.index(after: comma)...])
+            guard key.utf8.count == size else { throw LoadError.invalidIndex }
+            return BoardIndex.Entry(score: score, key: key)
+        }
+        guard !entries.isEmpty else { throw LoadError.invalidIndex }
+        let index = BoardIndex(entries: entries)
+        indexes[size] = index
+        return index
+    }
+
+    func board(for entry: BoardIndex.Entry) throws -> Board {
+        try Task.checkCancellation()
+        if vocabulary == nil {
+            vocabulary = try Vocabulary(
+                words: text("anagram_arena_words", extension: "txt"),
+                mask: WordMask(text("slurs", extension: "txt").split(separator: "\n").map(String.init))
+            )
+        }
+        try Task.checkCancellation()
+        let board = vocabulary!.board(key: entry.key)
+        guard board.maximum == entry.score else { throw LoadError.scoreMismatch }
+        return board
+    }
+}
+
+nonisolated private struct Vocabulary {
+    let mask: WordMask
+    private let buckets: [String: [String]]
+
+    init(words: String, mask: WordMask) {
+        self.mask = mask
+        var buckets: [String: [String]] = [:]
+        for word in words.utf8.split(separator: 10) {
+            let key = String(decoding: word.sorted(), as: UTF8.self)
+            buckets[key, default: []].append(String(decoding: word, as: UTF8.self))
+        }
+        self.buckets = buckets
+    }
+
+    func board(key: String) -> Board {
+        let letters = Array(key.utf8)
+        var subset: [UInt8] = []
+        var solutions: Set<String> = []
+
+        func visit(from start: Int) {
+            if subset.count >= 3, let words = buckets[String(decoding: subset, as: UTF8.self)] {
+                solutions.formUnion(words)
+            }
+            for i in start..<letters.count {
+                // Skip equal siblings, not equal descendants (LL is a valid choice).
+                if i > start && letters[i] == letters[i - 1] { continue }
+                subset.append(letters[i])
+                visit(from: i + 1)
+                subset.removeLast()
+            }
+        }
+
+        visit(from: 0)
+        return Board(key: key, solutions: solutions, mask: mask)
+    }
+}
