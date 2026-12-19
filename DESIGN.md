@@ -3,7 +3,7 @@
 Anagram Arena is a portrait, two-thumb word game. The top of the screen is for
 reading; the bottom is for playing. Keep the score easy to glance at, the
 letters easy to distinguish and the next tap available while the last one
-animates. The space above Submit belongs to feedback, not another panel.
+animates. Submission feedback rises from the word row toward Submit.
 
 [SPEC.md](SPEC.md) defines behavior. This guide describes its visual expression.
 Start with the shared tokens and components in [ArenaStyle.swift](AnagramArena/ArenaStyle.swift)
@@ -100,7 +100,7 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 ### [First launch and tutorial](AnagramArena/Play/TutorialView.swift)
 
 - Welcome pairs the wordmark and track lines with four real tile faces. Show CAST, CATS and ACTS once, fading only the changing letters. Keep them still with Reduce Motion. Use one lime Learn to play key and a mint Skip tutorial action.
-- Reuse Play's stationary controls and both tile rows. Pair the infinity symbol and Tutorial with Skip in the top bar. Five short strokes mark progress above a mint prompt. Reserve `min(120, 0.11 * H)` for floating submissions and let the tutorial score shrink on short screens. A mint outline follows the next suggested tile or control, with a small pointer below bank tiles. These are nonblocking hints, not hit targets.
+- Reuse Play's stationary controls and both tile rows. Pair the infinity symbol and Tutorial with Skip in the top bar. Five short strokes mark progress above a mint prompt. Leave `min(90, 0.065 * H)` between the prompt and Submit and let the tutorial score shrink on short screens. A mint outline follows the next suggested tile or control, with a small pointer below bank tiles. These are nonblocking hints, not hit targets.
 - Once the player has practiced all five skills, change Skip to Finish and leave the board playable. The completion screen pairs a short tutorial total with flat board-quality rows. Emphasize the standard preset in lime, preview the next board without revealing its letters and keep Start solo game and Home together.
 - Settings > [How to Play](docs/design/how-to-play.png) reopens the interactive lesson directly.
 
@@ -118,8 +118,8 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 
 The 48 pt top bar pairs Shuffle (58 wide) and Clear with a right-aligned `MM:SS` clock.
 Practice replaces the clock with a mint infinity label and a 96 pt Finish key.
-Center the score and count between flexible spacers. Reserve `min(150, 0.18 * H)`
-for feedback. No keyboard, scrolling, running word list or shifting controls.
+Center the score and count between flexible spacers with `min(120, 0.13 * H)`
+extra space above Submit. No keyboard, scrolling, running word list or shifting controls.
 Multiplayer adds a flag with a destructive confirmation beside Clear. In live
 play reserve 44 pt below the local total for the opponent's name, score and
 word count in mint. Use one line when they fit, otherwise center the name
@@ -127,7 +127,7 @@ above the two numbers. Keep the tiles and feedback area fixed. The live lobby
 uses a centered portrait, settings line and the same track motif for countdown.
 
 Submit is 93% of the board width, 63 / 56 high, with a bold 24 label and
-15 / 11 pt stack spacing above the rows. The word row sits directly above the
+41 / 37 pt stack spacing above the rows. The word row sits directly above the
 bank. Every letter has a column in both rows, even when its home is empty.
 
 | Board dimension | Rule |
@@ -185,7 +185,7 @@ for a visual or audio completion before accepting the next action.
 - **Touch-down:** Each finger acts once on its logical slot. No drag selection. A bank tile moves to the first open word slot, leaving its home empty. Tapping a selected letter returns it and shifts later letters left. Submit is gray for 0-2 letters and lime at 3+, regardless of validity. Submission clears the selection immediately. Shuffle clears it and reassigns all homes together.
 - **Tiles:** Move all affected tiles simultaneously in straight lines for 220 ms. Advance by `1 - pow(0.6, dt * 60)` of the remaining distance per frame (`dt` in seconds), then snap to destination. Retarget from the current visual position. No bounce, rotation or scaling.
 - **Score:** Update the actual score, accessible value and word count immediately. Animate the displayed number by `1 - pow(0.9, dt * 60)` of the remaining difference. Retarget from the displayed curve and settle exactly when within half a point.
-- **Messages:** Center each line for one second. Move from 80% to 45% down the reserved area, fading with `1 - progress * progress`. Stagger older lines upward by up to 31 pt per line. Use lime for `POLLS (+1200)`, mint for `HOG (Already used)` and coral for `UHOE (Not in the vocabulary)`.
+- **Messages:** Start at the center of the word row, above the empty slots but behind moving and selected tiles. Rise with a quadratic ease-out for one second, fading with `1 - progress * progress`. Finish rising within 100 ms of the next tile selection without shortening the fade. Keep the line center at least 21 pt below Submit or Time's up. Stagger older lines upward within that space. Replays use the same motion below each player's totals. Use lime for `POLLS (+1200)`, mint for `HOG (Already used)` and coral for `UHOE (Not in the vocabulary)`.
 - **Timing and feel:** Start directly in play. The clock turns coral at five seconds; subtle audio cues occur at three, two and one. [GameAudio](AnagramArena/Play/GameAudio.swift) supplies short preloaded sounds. Pair taps with light impacts and emphasize start, shuffle, scoring and finish. Sound and haptics are independent; sound respects silent mode.
 
 ### Ending a round

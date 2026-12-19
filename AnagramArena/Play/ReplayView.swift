@@ -196,10 +196,8 @@ private struct ReplayBoard: View {
             }
             .lineLimit(1).minimumScaleFactor(0.8)
             .foregroundStyle(primary ? Ink.lime : Ink.mint).padding(.horizontal, 6)
-            FeedbackLayer(messages: frame.motion.messages, now: time, size: dual ? 15 : 18)
-                .frame(height: dual ? 33 : 74)
             TileBoard(round: frame.round, motion: frame.motion, width: width, compact: true, send: { _ in },
-                      playbackTime: time, playbackHeight: height)
+                      playbackTime: time, playbackHeight: height, dual: dual)
         }
         .frame(width: width)
     }

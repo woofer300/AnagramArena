@@ -49,9 +49,18 @@ struct FloatingMessage: Identifiable {
     let id: Int
     let submission: Submission
     let start: ContinuousClock.Instant
+    var nextWordStart: ContinuousClock.Instant?
 
     func progress(at time: ContinuousClock.Instant) -> Double {
         min(1, max(0, (time - start) / .seconds(1)))
+    }
+
+    func rise(at time: ContinuousClock.Instant) -> Double {
+        let age = progress(at: time)
+        // Clear the slots as the next word arrives, without shortening the fade.
+        let clearance = nextWordStart.map { (time - $0) / .milliseconds(100) } ?? 0
+        let t = min(1, max(age, clearance))
+        return t * (2 - t)
     }
 }
 
@@ -82,6 +91,10 @@ struct PlayMotion {
             flights[id] = TileFlight(origin: previous.position(at: now), destination: target, start: now)
         }
         tilesEnd = now + TileFlight.duration
+        if !round.selection.isEmpty, let latest = messages.first,
+           latest.nextWordStart == nil, latest.progress(at: now) < 1 {
+            messages[0].nextWordStart = now
+        }
         if case .submitted(let submission) = event {
             messages.removeAll { $0.progress(at: now) >= 1 }
             messages.insert(FloatingMessage(id: nextID, submission: submission, start: now), at: 0)

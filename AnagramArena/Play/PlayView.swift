@@ -59,10 +59,9 @@ struct PlayView: View {
                             TutorialPrompt(step: guide.tutorial.step, hint: hint, compact: compact)
                                 .padding(.top, 8)
                         }
-                        FeedbackLayer(messages: session.motion.messages, now: now)
-                            .frame(height: hint == nil ? min(150, height * 0.18) : min(120, height * 0.11))
                     }
                 }
+                .padding(.bottom, hint == nil ? min(120, height * 0.13) : min(90, height * 0.065))
                 TileBoard(round: session.round, motion: session.motion,
                           width: width - 20, compact: compact, send: send, highlight: hint?.target)
                     .padding(.bottom, max(24, height * 0.067))
@@ -198,43 +197,4 @@ struct PlayView: View {
         .background { TrackLines().frame(width: width, height: width * 0.86) }
     }
 
-}
-
-struct FeedbackLayer: View {
-    let messages: [FloatingMessage]
-    let now: ContinuousClock.Instant
-    var size: CGFloat = 19
-
-    var body: some View {
-        GeometryReader { geometry in
-            let height = geometry.size.height
-            ZStack {
-                ForEach(messages) { message in
-                    let age = message.progress(at: now)
-                    if age < 1 {
-                        let index = messages[0].id - message.id
-                        let dy = CGFloat(index) * min(31, height * 0.4 / CGFloat(max(1, messages.count - 1)))
-                        Text(message.submission.message)
-                            .font(.arenaBold(size))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                            .foregroundStyle(feedbackColor(message.submission.verdict))
-                            .frame(width: geometry.size.width - 24)
-                            .position(x: geometry.size.width / 2,
-                                      y: height * (0.8 - age * 0.35) - dy)
-                            .opacity(1 - age * age)
-                    }
-                }
-            }
-        }
-        .allowsHitTesting(false)
-    }
-
-    private func feedbackColor(_ verdict: Submission.Verdict) -> Color {
-        switch verdict {
-        case .scored: Ink.lime
-        case .duplicate: Ink.mint
-        case .invalid: Ink.coral
-        }
-    }
 }

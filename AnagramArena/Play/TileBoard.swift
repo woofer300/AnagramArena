@@ -10,7 +10,11 @@ struct TileBoard: View {
     var highlight: Tutorial.Target?
     var playbackTime: ContinuousClock.Instant?
     var playbackHeight: CGFloat = 58
+    var dual = false
 
+    private var feedbackGap: CGFloat {
+        playbackTime == nil ? (compact ? 37 : 41) : (dual ? 33 : 74)
+    }
     private var pitch: CGFloat { width / CGFloat(round.board.letters.count) }
     private var keyWidth: CGFloat { pitch - (pitch < 52 ? 4 : 5) }
     private var keyHeight: CGFloat { playbackTime != nil ? playbackHeight : min(compact ? 61 : 79, pitch * 0.68 + 34) }
@@ -18,7 +22,7 @@ struct TileBoard: View {
     private var radius: CGFloat { min(13, pitch * 0.23) }
 
     var body: some View {
-        VStack(spacing: compact ? 11 : 15) {
+        VStack(spacing: 0) {
             if playbackTime == nil { submit }
             ZStack {
                 ForEach(round.homes.indices, id: \.self) { column in
@@ -26,12 +30,49 @@ struct TileBoard: View {
                     slot(.bank(column), column: column, row: 1)
                 }
                 if let playbackTime {
+                    feedback(at: playbackTime)
                     artwork(at: playbackTime)
                 } else {
+                    MotionFrames(through: motion.feedbackEnd) { time in feedback(at: time) }
                     MotionFrames(through: motion.tilesEnd) { time in artwork(at: time) }
                 }
             }
             .frame(width: width, height: rowPitch * 2)
+            .padding(.top, feedbackGap)
+        }
+    }
+
+    private func feedback(at time: ContinuousClock.Instant) -> some View {
+        let size: CGFloat = playbackTime == nil ? 19 : (dual ? 15 : 18)
+        let start = rowPitch / 2
+        let travel = start + feedbackGap - size - 2
+        let visible = motion.messages.prefix { $0.progress(at: time) < 1 }
+        // Share the available rise so a rapid burst never pushes a line into Submit.
+        let older = CGFloat(max(0, visible.count - 1))
+        let stagger = min(size + 4, travel / (older + 0.5))
+        return ZStack {
+            ForEach(visible.enumerated(), id: \.element.id) { index, message in
+                let age = message.progress(at: time)
+                let rise = (travel - older * stagger) * message.rise(at: time)
+                Text(message.submission.message)
+                    .font(.arenaBold(size))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .foregroundStyle(feedbackColor(message.submission.verdict))
+                    .shadow(color: Ink.deep, radius: 2)
+                    .frame(width: width - 4)
+                    .position(x: width / 2, y: start - rise - CGFloat(index) * stagger)
+                    .opacity(1 - age * age)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func feedbackColor(_ verdict: Submission.Verdict) -> Color {
+        switch verdict {
+        case .scored: Ink.lime
+        case .duplicate: Ink.mint
+        case .invalid: Ink.coral
         }
     }
 

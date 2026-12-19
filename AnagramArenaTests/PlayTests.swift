@@ -100,6 +100,23 @@ struct PlayTests {
         }
     }
 
+    @Test func nextWordClearsFeedbackWithoutRestartingTheFade() throws {
+        let now = ContinuousClock.now
+        let session = PlaySession(board: board, seconds: nil, at: now)
+        for i in 0..<3 { session.send(.tap(.bank(i)), at: now) }
+        session.send(.submit, at: now)
+        let original = try #require(session.motion.messages.first)
+        #expect(original.rise(at: now) == 0)
+
+        session.send(.tap(.bank(0)), at: now + .milliseconds(100))
+        session.send(.tap(.bank(1)), at: now + .milliseconds(180))
+        let message = try #require(session.motion.messages.first)
+        let time = now + .milliseconds(200)
+        #expect(original.rise(at: time) < 1)
+        #expect(message.rise(at: time) == 1)
+        #expect(message.progress(at: time) == original.progress(at: time))
+    }
+
     @Test func scoringWhileTilesReturn() throws {
         let now = ContinuousClock.now
         let session = PlaySession(board: board, seconds: nil, at: now)
