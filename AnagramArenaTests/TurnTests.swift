@@ -236,6 +236,7 @@ struct TurnTests {
 
     @Test func notificationOpensOnlyTheIntendedOwnersPreview() async throws {
         let arena = Arena()
+        arena.screen = .menu
         let store = try MatchStore(container: MatchStore.open(inMemory: true), scope: challenger.id)
         arena.store = store
         arena.me = challenger

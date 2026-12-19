@@ -212,6 +212,21 @@ struct SettingsView: View {
                 }
                 Toggle(isOn: $preferences.sound) { Label("Sound effects", systemImage: "speaker.wave.2.fill") }
                 Toggle(isOn: $preferences.haptics) { Label("Haptics", systemImage: "iphone.radiowaves.left.and.right") }
+                Button {
+                    dismiss()
+                    arena.screen = .tutorial(welcome: false)
+                } label: {
+                    HStack {
+                        Label("How to Play", systemImage: "questionmark.circle")
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.system(size: 14, weight: .bold))
+                    }
+                    .foregroundStyle(Ink.mint)
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("howToPlay")
                 Divider()
                 if let player = arena.center.player {
                     Button {

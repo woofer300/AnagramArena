@@ -7,6 +7,7 @@ struct TileBoard: View {
     let width: CGFloat
     let compact: Bool
     let send: (Round.Action) -> Void
+    var highlight: Tutorial.Target?
     var playbackTime: ContinuousClock.Instant?
     var playbackHeight: CGFloat = 58
 
@@ -39,7 +40,10 @@ struct TileBoard: View {
             ForEach(round.board.letters.indices, id: \.self) { id in
                 let flight = motion.flights[id]
                 let point = flight.position(at: time)
-                tile(id)
+                let selected = round.selection.contains(id)
+                LetterTile(letter: round.board.letters[id], selected: selected,
+                           width: keyWidth, height: keyHeight, radius: radius)
+                    .tutorialHighlight(highlight == .tile(id), radius: radius, pointer: !selected)
                     .position(center(column: point.x, row: point.y))
                     .zIndex(point == flight.destination ? 0 : 1)
             }
@@ -66,6 +70,7 @@ struct TileBoard: View {
             }
         }
         .frame(width: width * 0.93, height: compact ? 56 : 63)
+        .tutorialHighlight(highlight == .submit, radius: 19)
     }
 
     private func slot(_ slot: Round.Slot, column: Int, row: Int) -> some View {
@@ -90,18 +95,26 @@ struct TileBoard: View {
         .frame(width: pitch, height: rowPitch)
         .position(center(column: CGFloat(column), row: CGFloat(row)))
     }
+}
 
-    private func tile(_ id: Int) -> some View {
+struct LetterTile: View {
+    let letter: Character
+    let selected: Bool
+    let width: CGFloat
+    let height: CGFloat
+    let radius: CGFloat
+
+    var body: some View {
         ZStack {
-            KeyFace(tone: round.selection.contains(id) ? .lime : .ivory, radius: radius, depth: 5)
-            Text(String(round.board.letters[id]))
-                .font(.arenaBold(min(keyWidth * 0.76, keyHeight * 0.58)))
+            KeyFace(tone: selected ? .lime : .ivory, radius: radius, depth: 5)
+            Text(String(letter))
+                .font(.arenaBold(min(width * 0.76, height * 0.58)))
                 .lineLimit(1)
                 .minimumScaleFactor(0.82)
                 .foregroundStyle(Ink.deep)
                 .padding(.bottom, 4)
         }
-        .frame(width: keyWidth, height: keyHeight)
+        .frame(width: width, height: height)
     }
 }
 

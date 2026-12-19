@@ -18,6 +18,8 @@ struct ContentView: View {
         ZStack {
             ArenaBackdrop().zIndex(-1)
             switch arena.screen {
+            case .tutorial(let welcome):
+                TutorialView(showWelcome: welcome)
             case .menu:
                 TabView(selection: $arena.tab) {
                     Tab("Home", systemImage: "house.fill", value: Arena.Tab.home) {

@@ -100,13 +100,16 @@ final class Preferences {
 @Observable
 final class Arena {
     enum Screen {
+        case tutorial(welcome: Bool)
         case menu, setup(Setup), playing(PlaySession), results(SavedMatch, Board)
         case online, turn(String), lobby(LiveRoom)
     }
 
     enum Tab { case home, friends, career }
 
-    var screen = Screen.menu
+    private static let onboardingKey = "onboardingComplete"
+    private let localDefaults: UserDefaults
+    var screen: Screen
     var tab = Tab.home
     var careerPage = CareerPage.overview
     var historyFilter = MatchFilter()
@@ -136,6 +139,16 @@ final class Arena {
         case .playing, .lobby: false
         default: foreground && store != nil
         }
+    }
+
+    init(localDefaults: UserDefaults = .standard) {
+        self.localDefaults = localDefaults
+        screen = localDefaults.bool(forKey: Self.onboardingKey) ? .menu : .tutorial(welcome: true)
+    }
+
+    func completeOnboarding() {
+        // This belongs to the installation, not to any synced player profile.
+        localDefaults.set(true, forKey: Self.onboardingKey)
     }
 
     func launch() {

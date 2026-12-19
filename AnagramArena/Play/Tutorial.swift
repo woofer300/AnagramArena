@@ -76,17 +76,17 @@ final class Tutorial {
             return spellingHint(round)
         case .returnTile:
             if round.selection.count < 3 {
-                return Hint(title: "Try an edit", detail: "Pick any three tiles to practice making a change.",
+                return Hint(title: "Try an edit", detail: "Start by picking any three tiles.",
                             target: .tile(nextTile(round)))
             }
             let tile = round.selection[1]
             return Hint(title: "Tap the selected \(round.board.letters[tile])",
-                        detail: "It goes back to its own spot. The gap closes automatically.", target: .tile(tile))
+                        detail: "It goes home and the gap closes.", target: .tile(tile))
         case .clear:
             if round.selection.isEmpty {
                 return Hint(title: "Try Clear", detail: "Pick a tile to start a new word.", target: .tile(nextTile(round)))
             }
-            return Hint(title: "Clear your word", detail: "Tap Clear to send all selected tiles home at once.",
+            return Hint(title: "Clear your word", detail: "Send all selected tiles back at once.",
                         target: .clear)
         case .shuffle:
             return Hint(title: "Shuffle the tiles", detail: "Mix up the same letters to spot new words.",
@@ -107,20 +107,20 @@ final class Tutorial {
         let selected = String(round.selection.map { round.board.letters[$0] })
         let low = round.board.points[short.count].formatted()
         let high = round.board.points[long.count].formatted()
-        let comparison = "One extra letter takes \(short) from \(low) points to \(high) for \(long)."
+        let comparison = "Longer words are worth more.\n\(short) scores \(low) points. \(long) scores \(high)."
         if selected == goal {
             return Hint(title: "Submit \(goal)", detail: comparing ? comparison : "A new 3-letter word earns \(low) points.",
                         target: .submit)
         }
         if goal.hasPrefix(selected), let next = goal.dropFirst(selected.count).first,
            let tile = round.board.letters.firstIndex(of: next) {
-            return Hint(title: "Spell \(goal)", detail: comparing ? comparison : "Tap the letters in order. Words need at least 3 letters.",
+            return Hint(title: "Spell \(goal)", detail: comparing ? comparison : "Tap the tiles in order.\nEach word needs at least 3 letters.",
                         target: .tile(tile))
         }
         if round.canSubmit {
             return Hint(title: "Try your word", detail: "Tap Submit to check it. Only new words score.", target: .submit)
         }
-        return Hint(title: "Try another word", detail: "Keep going, or tap a selected tile to get back to \(goal).",
+        return Hint(title: "Make your own word", detail: "Keep going, or tap a selected tile to get back to \(goal).",
                     target: .tile(round.selection.last!))
     }
 }

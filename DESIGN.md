@@ -96,6 +96,13 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 | Play | 520 | 20 for the top bar, 10 for the board | 16 / 8 | `max(24, 0.067 * H)` |
 | Results | 500 | 5.5% of W | 26 / 14 | 22 / 14 |
 
+### [First launch and tutorial](AnagramArena/Play/TutorialView.swift)
+
+- Welcome pairs the wordmark and track lines with four real tile faces. Rearrange the same letters to show anagrams. Keep them still with Reduce Motion. Use one lime Learn to play key and a mint Skip tutorial action.
+- Reuse Play's stationary controls and both tile rows. Pair the infinity symbol and Tutorial with Skip in the top bar. Five short strokes mark progress above a mint prompt. Leave a separate lane for floating submissions. A mint outline follows the next suggested tile or control, with a small pointer below bank tiles. These are nonblocking hints, not hit targets.
+- Once the player has practiced all five skills, change Skip to Finish and leave the board playable. The completion screen pairs a short tutorial total with flat board-quality rows. Emphasize the standard preset in lime, preview the next board without revealing its letters and keep Start solo game and Home together.
+- Settings > How to Play reopens the interactive lesson. The question marks on Home and setup still open the short scoring reference.
+
 ### [Home](AnagramArena/HomeView.swift), [setup](AnagramArena/SetupView.swift) and sheets
 
 - [Home](docs/design/home.png) pairs Help and Settings above the wordmark and stacks lime online, ivory friend and dark solo keys in that order. Use the native Home / Friends / Career tab bar outside setup, play and results. Reuse flat match rows and monospaced scores, separated by fine dividers. Use Game Center photos when available, neutral SF Symbols otherwise. Settings shares the sheet treatments.

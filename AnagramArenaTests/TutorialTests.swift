@@ -94,4 +94,13 @@ struct TutorialTests {
         tutorial.send(.submit)
         #expect(session.round.score == 500 && tutorial.step == .returnTile)
     }
+
+    @Test func guidanceInShortWindows() async throws {
+        let tutorial = try await Tutorial { _ in }
+        try spell("CAT", in: tutorial)
+        tutorial.send(.submit)
+        let view = PlayView(tutorial: tutorial) {}
+        try await render(view, name: "Wide tutorial", width: 520, height: 680)
+        try await render(view, name: "Small tutorial", width: 320, height: 568)
+    }
 }

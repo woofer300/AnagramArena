@@ -18,7 +18,7 @@ final class AnagramArenaUITests: XCTestCase {
     }
 
     private func launch(_ arguments: [String]) {
-        app.launchArguments = arguments
+        app.launchArguments = ["-onboardingComplete", "YES"] + arguments
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
         XCTAssertTrue(app.buttons["solo"].waitForExistence(timeout: 10))
@@ -35,6 +35,87 @@ final class AnagramArenaUITests: XCTestCase {
 
     private func bank(_ column: Int) -> XCUIElement {
         app.buttons["bank.\(column)"]
+    }
+
+    func testSkipAndReplayTutorialFromSettings() {
+        app.launchArguments = ["-onboardingComplete", "NO"]
+        app.launch()
+        let buttons = app.buttons
+        XCTAssertTrue(buttons["skipTutorial"].waitForExistence(timeout: 8))
+        buttons["skipTutorial"].tap()
+        XCTAssertTrue(buttons["solo"].waitForExistence(timeout: 4))
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        XCTAssertTrue(buttons["Settings"].waitForExistence(timeout: 8))
+        buttons["Settings"].tap()
+        buttons["howToPlay"].tap()
+        XCTAssertTrue(bank(1).waitForExistence(timeout: 4))
+        XCTAssertFalse(buttons["learnToPlay"].exists)
+        bank(1).tap()
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 4))
+        app.activate()
+        XCTAssertTrue(buttons["word.0"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.staticTexts["finalScore"].exists)
+        buttons["skipTutorial"].tap()
+        XCTAssertTrue(buttons["solo"].waitForExistence(timeout: 4))
+        buttons["Settings"].tap()
+        buttons["howToPlay"].tap()
+        XCTAssertTrue(bank(1).waitForExistence(timeout: 4))
+        XCTAssertFalse(buttons["word.0"].exists)
+        buttons["skipTutorial"].tap()
+        XCTAssertTrue(buttons["solo"].waitForExistence(timeout: 4))
+    }
+
+    func testTutorialToStandardSolo() {
+        app.launchArguments = ["-onboardingComplete", "NO", "-letters", "8", "-seconds", "0", "-minimum", "99"]
+        app.launch()
+        let buttons = app.buttons
+        XCTAssertTrue(buttons["learnToPlay"].waitForExistence(timeout: 8))
+        snapshot("Welcome")
+        buttons["learnToPlay"].tap()
+        XCTAssertTrue(bank(6).waitForExistence(timeout: 4))
+        XCTAssertFalse(bank(7).exists || app.staticTexts["timer"].exists || buttons["Forfeit"].exists)
+        snapshot("Tutorial start")
+        for letter in [1, 3, 5] { bank(letter).tap() }
+        snapshot("Tutorial submit")
+        buttons["submit"].tap()
+        XCTAssertEqual(app.staticTexts["score"].value as? String, "100")
+        snapshot("Tutorial longer word")
+        for letter in [1, 3, 5, 0] { bank(letter).tap() }
+        buttons["submit"].tap()
+        XCTAssertEqual(app.staticTexts["score"].value as? String, "500")
+        for letter in [0, 1, 2] { bank(letter).tap() }
+        snapshot("Tutorial return")
+        buttons["word.1"].tap()
+        XCTAssertTrue(bank(1).exists && buttons["word.1"].label.hasPrefix("O"))
+        snapshot("Tutorial clear")
+        buttons["clear"].tap()
+        XCTAssertFalse(buttons["word.0"].exists)
+        snapshot("Tutorial shuffle")
+        buttons["shuffle"].tap()
+        XCTAssertTrue(buttons["finishTutorial"].waitForExistence(timeout: 3))
+        snapshot("Tutorial ready")
+        buttons["finishTutorial"].tap()
+        XCTAssertTrue(buttons["startSolo"].waitForExistence(timeout: 5))
+        XCTAssertTrue(buttons["tutorialHome"].isHittable)
+        snapshot("Tutorial complete")
+        buttons["startSolo"].tap()
+        XCTAssertTrue(app.staticTexts["timer"].waitForExistence(timeout: 4))
+        XCTAssertTrue(bank(6).exists && !bank(7).exists)
+        XCTAssertEqual(app.staticTexts["wordCount"].label, "0 words found")
+        XCTAssertFalse(buttons["skipTutorial"].exists)
+        snapshot("Tutorial solo")
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 4))
+        app.activate()
+        XCTAssertTrue(app.staticTexts["finalScore"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["7 letters \u{00b7} 60s \u{00b7} Exceptional+"].exists)
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        XCTAssertTrue(buttons["solo"].waitForExistence(timeout: 8))
     }
 
     func testPracticeAnswersAndReplay() {
@@ -315,6 +396,7 @@ final class AnagramArenaUITests: XCTestCase {
     }
 
     func testSettingsAndOfflineAccess() {
+        app.launchArguments = ["-onboardingComplete", "YES"]
         app.launch()
         let buttons = app.buttons
         XCTAssertTrue(buttons["Settings"].waitForExistence(timeout: 10))

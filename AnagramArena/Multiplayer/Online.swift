@@ -10,8 +10,11 @@ extension Arena {
             self.submit(id)
         }
         center.onChallenge = { [weak self] friend, mode in
-            guard let self, case .menu = self.screen else { return }
-            self.screen = .setup(Setup(mode: mode, opponent: friend))
+            guard let self else { return }
+            switch self.screen {
+            case .menu, .tutorial: self.screen = .setup(Setup(mode: mode, opponent: friend))
+            default: break
+            }
         }
         center.onInvite = { [weak self] invite in
             guard let self, invite.playerGroup == 3 else { return }
@@ -43,7 +46,11 @@ extension Arena {
             syncing = false
             networkNote = nil
             current = nil
-            screen = .menu
+            // Initial authentication can finish while the player is learning.
+            switch screen {
+            case .tutorial: break
+            default: screen = .menu
+            }
             me = identity
             restore(MatchStore(container: store.container, scope: scope))
             cloud.request(self)

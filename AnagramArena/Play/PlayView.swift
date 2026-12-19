@@ -23,30 +23,48 @@ struct MotionFrames<Content: View>: View {
 
 struct PlayView: View {
     let session: PlaySession
-    var mode: GameMode = .solo
-    var live: LiveRoom?
+    let mode: GameMode
+    let live: LiveRoom?
+    private var guide: (tutorial: Tutorial, exit: () -> Void)?
     @State private var confirming = false
+
+    init(session: PlaySession, mode: GameMode = .solo, live: LiveRoom? = nil) {
+        self.session = session
+        self.mode = mode
+        self.live = live
+    }
+
+    init(tutorial: Tutorial, exit: @escaping () -> Void) {
+        self.init(session: tutorial.session)
+        guide = (tutorial, exit)
+    }
 
     var body: some View {
         GeometryReader { proxy in
             let width = min(520, proxy.size.width)
             let height = proxy.size.height
             let compact = height < 680
+            let hint = guide?.tutorial.hint
+            let narrow = hint != nil && width < 360
             VStack(spacing: 0) {
-                topBar
-                    .padding(.horizontal, 20)
+                topBar(target: hint?.target, narrow: narrow)
+                    .padding(.horizontal, narrow ? 12 : 20)
                     .padding(.top, compact ? 8 : 16)
                 MotionFrames(through: session.motion.feedbackEnd) { now in
                     VStack(spacing: 0) {
                         Spacer(minLength: 0)
                         scoreboard(now: now, width: width, compact: compact)
                         Spacer(minLength: 0)
+                        if let guide, let hint {
+                            TutorialPrompt(step: guide.tutorial.step, hint: hint, compact: compact)
+                                .padding(.top, 8)
+                        }
                         FeedbackLayer(messages: session.motion.messages, now: now)
-                            .frame(height: min(150, height * 0.18))
+                            .frame(height: hint == nil ? min(150, height * 0.18) : min(120, height * 0.11))
                     }
                 }
                 TileBoard(round: session.round, motion: session.motion,
-                          width: width - 20, compact: compact, send: send)
+                          width: width - 20, compact: compact, send: send, highlight: hint?.target)
                     .padding(.bottom, max(24, height * 0.067))
             }
             .frame(width: width, height: height)
@@ -63,11 +81,12 @@ struct PlayView: View {
     }
 
     private func send(_ action: Round.Action) {
-        session.send(action)
+        if let guide { guide.tutorial.send(action) }
+        else { session.send(action) }
     }
 
-    private var topBar: some View {
-        HStack(spacing: 10) {
+    private func topBar(target: Tutorial.Target?, narrow: Bool) -> some View {
+        HStack(spacing: narrow ? 6 : 10) {
             Button { send(.shuffle) } label: {
                 Image(systemName: "shuffle")
                     .font(.system(size: 23, weight: .bold))
@@ -75,6 +94,7 @@ struct PlayView: View {
                     .background { KeyFace(tone: .dark, radius: 16, depth: 3) }
             }
             .buttonStyle(.plain)
+            .tutorialHighlight(target == .shuffle, radius: 16)
             .accessibilityLabel("Shuffle")
             .accessibilityIdentifier("shuffle")
             Button { send(.clear) } label: {
@@ -83,7 +103,9 @@ struct PlayView: View {
                     .frame(width: 44, height: 48)
             }
             .buttonStyle(.plain)
+            .tutorialHighlight(target == .clear, radius: 14)
             .accessibilityLabel("Clear word")
+            .accessibilityIdentifier("clear")
             .disabled(session.round.selection.isEmpty)
             if mode != .solo {
                 Button { confirming = true } label: {
@@ -91,7 +113,17 @@ struct PlayView: View {
                 }.buttonStyle(.plain).accessibilityLabel("Forfeit")
             }
             Spacer(minLength: 0)
-            if let seconds = session.secondsLeft {
+            if let guide {
+                Label("Tutorial", systemImage: "infinity")
+                    .font(.arenaBold(16)).foregroundStyle(Ink.mint)
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                Spacer(minLength: 0)
+                Button(target == .finish ? "Finish" : "Skip", action: guide.exit)
+                    .buttonStyle(KeyStyle(tone: .dark, height: 48, radius: 16, depth: 3))
+                    .frame(width: narrow ? 72 : 88)
+                    .tutorialHighlight(target == .finish, radius: 16)
+                    .accessibilityIdentifier(target == .finish ? "finishTutorial" : "skipTutorial")
+            } else if let seconds = session.secondsLeft {
                 HStack(spacing: 9) {
                     Image(systemName: "timer")
                         .font(.system(size: 23, weight: .semibold))
@@ -127,15 +159,17 @@ struct PlayView: View {
     private func scoreboard(now: ContinuousClock.Instant, width: CGFloat, compact: Bool) -> some View {
         let display = Int(session.motion.score.value(at: now).rounded())
         let count = session.round.found.count
+        let scoreHeight: CGFloat = compact ? 102 : 129
         return VStack(spacing: 0) {
             ArenaCaption(text: "Score")
             Text(display.formatted())
                 .font(.numerals(min(width * 0.26, compact ? 83 : 110), weight: .heavy))
                 .tracking(-2)
-                .minimumScaleFactor(0.55)
+                .minimumScaleFactor(guide == nil ? 0.55 : 0.35)
                 .lineLimit(1)
                 .padding(.horizontal, 16)
-                .frame(width: width, height: compact ? 102 : 129)
+                .frame(width: width)
+                .frame(minHeight: guide == nil ? scoreHeight : 40, maxHeight: scoreHeight)
                 .accessibilityLabel("Score")
                 .accessibilityValue("\(session.round.score)")
                 .accessibilityIdentifier("score")
