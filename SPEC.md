@@ -12,6 +12,8 @@ Use Swift and SwiftUI. Keep game logic independent of rendering. Preserve the ex
 
 ## Start a round
 
+- Home provides Solo Practice and recent games. Career contains the full chronological history. Settings and the setup shortcuts share persistent sound and haptic preferences. Remember solo settings, with a reset to the default in Settings. Keep tabs off the setup, gameplay and results screens.
+
 - Default to 7 letters, 60 seconds and Exceptional+. Public matches always use these settings. Solo and friend setup offers 6, 7, or 8 letters, 30/60/90/120 seconds and custom positive whole seconds. Untimed practice is solo only.
 - Minimum quality: Any / Standard+ / Rich+ / Exceptional+ / Elite select the top 100 / 50 / 15 / 3 / 1 percent of the chosen size. Assign each score the rank of its last tied entry divided by N minus one (zero-based). Classify actual scores at 0 / 50 / 85 / 97 / 99 percent as Sparse / Standard / Rich / Exceptional / Elite. Include all boundary ties, uniformly over unique eligible boards.
 - Select a qualifying board before play. Show its actual maximum rounded to the nearest thousand, e.g. “≈51k max score”. Hide letters and solutions. Keep that board stable through view updates, timer changes and Start. Changing board constraints should prepare a fresh qualifying board. Never start the clock while loading.
@@ -45,7 +47,7 @@ Design an original, polished portrait iPhone game. Aim for a modern competitive 
 ## Input, motion and feedback
 
 - Tap only. Each tile has a stable identity and a distinct randomly assigned bank home, including identical letters. Tap a bank tile to append it to the first open word slot. Its home stays empty. Tap any selected tile to return it home and close the gap by shifting later selected tiles left.
-- Shuffle clears the word and reassigns all homes in one simultaneous movement, including selected tiles. It never changes the underlying letters, timer, or found words.
+- Clear returns the selection to its existing homes. Shuffle clears the word and reassigns all homes in one simultaneous movement, including selected tiles. Neither changes the underlying letters, timer, or found words.
 - Submit is disabled and greyed out for 0–2 letters. At 3+ letters enable it regardless of validity. Only explicit submission or timer expiry evaluates a word. Every submission immediately clears selection and returns tiles home. Only a new valid word scores and increments the count. Duplicates and invalid words have no penalty. Use these exact feedback formats:
   - POLLS (+1200)
   - HOG (Already used)

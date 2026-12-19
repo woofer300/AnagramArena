@@ -55,12 +55,6 @@ nonisolated struct BoardIndex: Sendable {
 
     let entries: [Entry]
 
-    func threshold(at position: Double) -> Int {
-        guard position > 0 else { return 0 }
-        let index = Int((min(position, 1) * Double(entries.count - 1)).rounded())
-        return entries[index].score
-    }
-
     func eligibleRange(minimum: Int) -> Range<Int> {
         var low = 0
         var high = entries.count
@@ -73,11 +67,6 @@ nonisolated struct BoardIndex: Sendable {
             }
         }
         return low..<entries.count
-    }
-
-    func pick(at position: Double) -> Entry {
-        let range = eligibleRange(minimum: threshold(at: position))
-        return entries[Int.random(in: range)]
     }
 
     // The highest rank in a tie belongs to every board with that score.

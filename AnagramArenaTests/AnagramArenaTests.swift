@@ -38,27 +38,31 @@ struct BoardTests {
         }
         #expect(inOrder)
 
-        #expect(index.threshold(at: 0) == 0)
-        #expect(index.threshold(at: 0.000001) == entries[0].score)
-        #expect(index.threshold(at: 0.5) == entries[count / 2].score)
-        #expect(index.threshold(at: 1) == maximum)
+        #expect(index.eligible(.sparse) == 0..<count)
+        #expect(index.percentile(of: maximum) == 1)
         #expect(index.eligibleRange(minimum: 0) == 0..<count)
         #expect(index.eligibleRange(minimum: maximum + 1).isEmpty)
 
         for fraction in 0...20 {
             let position = Double(fraction) / 20
             let entry = entries[Int((position * Double(count - 1)).rounded())]
-            let threshold = index.threshold(at: position)
-            #expect(threshold == (fraction == 0 ? 0 : entry.score))
+            let threshold = entry.score
             let first = index.eligibleRange(minimum: threshold).lowerBound
             #expect(entries[first].score >= threshold)
             #expect(first == 0 || entries[first - 1].score < threshold)
-            #expect(index.pick(at: position).score >= threshold)
-
             let board = try await BoardLibrary.shared.board(for: entry)
             #expect(board.maximum == entry.score)
             let hasFullWord = board.solutions.contains { $0.count == size }
             #expect(hasFullWord)
+        }
+        for preset in Quality.allCases {
+            let range = index.eligible(preset)
+            let first = entries[range.lowerBound]
+            #expect(index.percentile(of: first.score) >= Double(preset.rawValue) / 100)
+            if range.lowerBound > 0 {
+                #expect(index.percentile(of: entries[range.lowerBound - 1].score) < Double(preset.rawValue) / 100)
+            }
+            #expect(index.pick(preset).score >= first.score)
         }
     }
 
@@ -68,7 +72,7 @@ struct BoardTests {
         })
         #expect(index.eligibleRange(minimum: 2) == 1..<6)
         #expect(index.eligibleRange(minimum: 3) == 4..<6)
-        #expect(index.eligibleRange(minimum: index.threshold(at: 1)) == 4..<6)
+        #expect(index.eligible(.elite) == 4..<6)
     }
 
     @Test func triangle() async throws {

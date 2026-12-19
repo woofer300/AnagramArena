@@ -70,6 +70,14 @@ struct PlayView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Shuffle")
             .accessibilityIdentifier("shuffle")
+            Button { send(.clear) } label: {
+                Image(systemName: "delete.left")
+                    .font(.system(size: 20, weight: .semibold))
+                    .frame(width: 44, height: 48)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Clear word")
+            .disabled(session.round.selection.isEmpty)
             Spacer(minLength: 0)
             if let seconds = session.secondsLeft {
                 HStack(spacing: 9) {
@@ -85,6 +93,8 @@ struct PlayView: View {
             } else {
                 Label("Practice", systemImage: "infinity")
                     .font(.arenaBold(16))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .foregroundStyle(Ink.mint)
                 Spacer(minLength: 0)
                 Button("Finish") { send(.finishPractice) }

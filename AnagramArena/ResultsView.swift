@@ -1,14 +1,20 @@
 import SwiftUI
 
 struct ResultsView: View {
+    @Environment(Arena.self) private var arena
     let result: RoundResult
-    let request: BoardRequest
-    let start: (Board) -> Void
-    let home: () -> Void
+    let match: SavedMatch
+    private var plan: MatchPlan { match.record.plan }
 
     @State private var showAnswers = false
     @State private var gettingBoard = false
     @State private var loadFailed = false
+
+    init(match: SavedMatch, board: Board) {
+        self.match = match
+        let local = match.record.local
+        result = RoundResult(board: board, found: local?.found ?? [], score: local?.score ?? 0)
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -47,10 +53,10 @@ struct ResultsView: View {
         .task(id: gettingBoard) {
             guard gettingBoard else { return }
             do {
-                let index = try await BoardLibrary.shared.index(for: request.size)
-                let board = try await BoardLibrary.shared.board(for: index.pick(at: request.position))
+                let (board, percentile) = try await BoardLibrary.shared.prepare(plan.config, excluding: plan.key)
                 try Task.checkCancellation()
-                start(board)
+                arena.confirm(Setup(mode: plan.mode, opponent: match.record.opponent),
+                              config: plan.config, board: board, percentile: percentile)
             } catch {
                 if !Task.isCancelled {
                     gettingBoard = false
@@ -142,13 +148,15 @@ struct ResultsView: View {
             .buttonStyle(KeyStyle(height: compact ? 54 : 62))
             .accessibilityIdentifier("newBoard")
             HStack(spacing: 10) {
-                Button { start(result.board) } label: {
+                Button {
+                    arena.confirm(Setup(mode: .solo), config: plan.config, board: result.board, percentile: plan.percentile)
+                } label: {
                     Label("Replay this board", systemImage: "arrow.counterclockwise")
                         .font(.arenaBold(16))
                         .padding(.horizontal, 8)
                 }
                 .accessibilityIdentifier("replay")
-                Button(action: home) {
+                Button(action: arena.home) {
                     Label("Home", systemImage: "house.fill")
                         .font(.arenaBold(16))
                 }
@@ -251,7 +259,7 @@ private struct WordRow: View {
 
     var body: some View {
         let found = result.found.contains(word)
-        let points = Scoring.points(for: word.utf8.count)
+        let points = result.board.points[word.utf8.count]
         let display = result.board.mask.display(word)
         HStack(spacing: 8) {
             Text(display)

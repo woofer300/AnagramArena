@@ -18,6 +18,8 @@ struct AnagramArenaUITests {
         app.launchArguments = arguments
         app.launch()
         try #require(app.wait(for: .runningForeground, timeout: 10))
+        try #require(app.buttons["solo"].waitForExistence(timeout: 10))
+        app.buttons["solo"].tap()
         try #require(app.staticTexts["boardPreview"].waitForExistence(timeout: 10))
     }
 
@@ -31,7 +33,7 @@ struct AnagramArenaUITests {
 
     @Test func practiceAnswersAndReplay() throws {
         defer { app.terminate() }
-        try launch(["-letters", "8", "-seconds", "0", "-percentile", "1"])
+        try launch(["-letters", "8", "-seconds", "0", "-minimum", "99"])
         let buttons = app.buttons
         snapshot("Eight-letter setup")
         buttons["start"].tap()
@@ -54,6 +56,7 @@ struct AnagramArenaUITests {
         buttons["finish"].tap()
         try #require(buttons["answers"].waitForExistence(timeout: 3))
         buttons["answers"].tap()
+        try #require(buttons["filter.Missed"].waitForExistence(timeout: 5))
         buttons["filter.Missed"].tap()
         let first = app.descendants(matching: .any).matching(identifier: "answerWord").firstMatch
         try #require(first.waitForExistence(timeout: 3))
@@ -63,6 +66,7 @@ struct AnagramArenaUITests {
         app.scrollViews["solutions"].swipeUp()
         #expect(!first.isHittable || first.label != word)
         buttons["closeAnswers"].tap()
+        try #require(buttons["closeAnswers"].waitForNonExistence(timeout: 4))
         buttons["replay"].tap()
         try #require(bank(7).waitForExistence(timeout: 3))
         let replay = (0..<8).map { bank($0).label.prefix(1) }.sorted()
@@ -92,12 +96,12 @@ struct AnagramArenaUITests {
         #expect(app.staticTexts["wordCount"].label == "0 words found")
         buttons["finish"].tap()
         buttons["home"].tap()
-        #expect(buttons["start"].waitForExistence(timeout: 3))
+        #expect(buttons["solo"].waitForExistence(timeout: 3))
     }
 
     @Test func customTimedRound() throws {
         defer { app.terminate() }
-        try launch(["-letters", "7", "-percentile", "0.5"])
+        try launch(["-letters", "7", "-minimum", "97", "-seconds", "60"])
         let buttons = app.buttons
         let preview = app.staticTexts["boardPreview"].label
         buttons["time.60"].tap()
@@ -125,15 +129,14 @@ struct AnagramArenaUITests {
         #expect(app.staticTexts["finalScore"].label == "0")
         snapshot("Timed results")
         buttons["answers"].tap()
-        #expect(buttons["filter.Missed"].exists)
+        try #require(buttons["filter.Missed"].waitForExistence(timeout: 5))
         buttons["closeAnswers"].tap()
+        try #require(buttons["closeAnswers"].waitForNonExistence(timeout: 4))
         buttons["replay"].tap()
-        try #require(app.staticTexts["timer"].waitForExistence(timeout: 2))
+        try #require(app.staticTexts["timer"].waitForExistence(timeout: 4))
         #expect(app.staticTexts["wordCount"].label == "0 words found")
         #expect(!buttons["submit"].isEnabled)
-        try #require(buttons["home"].waitForExistence(timeout: 8))
-        buttons["home"].tap()
-        buttons["time.60"].tap()
+        #expect(app.staticTexts["timer"].label != "00:00")
     }
 
     @Test func preferencesAndBoardConstraints() throws {
@@ -154,26 +157,28 @@ struct AnagramArenaUITests {
         buttons["time.90"].tap()
         #expect(preview.label == initial)
 
-        let slider = app.descendants(matching: .any)["boardSlider"]
-        slider.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
-        for (size, maximum) in [(6, 112_800), (7, 290_700), (8, 729_800)] {
+        buttons["quality.99"].tap()
+        for size in 6...8 {
             buttons["size.\(size)"].tap()
             try #require(preview.waitForExistence(timeout: 5))
-            #expect(app.staticTexts["threshold"].label == maximum.formatted())
+            #expect(app.staticTexts["threshold"].label == "Elite")
         }
-        snapshot("Maximum threshold")
+        snapshot("Elite setup")
         app.terminate()
         try launch([])
         #expect(buttons["size.8"].isSelected && buttons["time.90"].isSelected)
-        #expect(app.staticTexts["threshold"].label == 729_800.formatted())
+        #expect(app.staticTexts["threshold"].label == "Elite")
         #expect(sound.value as? String != originalSound)
         #expect(haptics.value as? String != originalHaptics)
         sound.tap()
         haptics.tap()
-        slider.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5)).tap()
+        buttons["quality.0"].tap()
         buttons["size.7"].tap()
         buttons["time.60"].tap()
         #expect(app.staticTexts["threshold"].label == "Any")
+        buttons["quality.97"].tap()
+        try #require(preview.waitForExistence(timeout: 4))
+        snapshot("Default setup")
         buttons["How to play"].tap()
         try #require(buttons["Done"].waitForExistence(timeout: 3))
         snapshot("How to play")
@@ -183,7 +188,7 @@ struct AnagramArenaUITests {
     @Test(arguments: [0, 60])
     func backgroundEndsRoundOnReturn(seconds: Int) throws {
         defer { app.terminate() }
-        try launch(["-seconds", String(seconds), "-letters", "6", "-percentile", "0"])
+        try launch(["-seconds", String(seconds), "-letters", "6", "-minimum", "0"])
         app.buttons["start"].tap()
         try #require(bank(5).waitForExistence(timeout: 3))
         bank(0).tap()

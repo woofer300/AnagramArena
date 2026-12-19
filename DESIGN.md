@@ -12,17 +12,16 @@ colors, drawing a second kind of key or adding a separate animation system.
 
 ## Screen references
 
-| [Setup](docs/design/home.png) | [Timed play](docs/design/play-timed.png) | [Results](docs/design/results.png) | [Answers](docs/design/answers.png) |
+| [Setup](docs/design/setup.png) | [Timed play](docs/design/play-timed.png) | [Results](docs/design/results.png) | [Answers](docs/design/answers.png) |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/design/home.png" width="172" alt="Seven letters, 60 seconds and Any selected"> | <img src="docs/design/play-timed.png" width="172" alt="Seven bank tiles, disabled Submit and coral clock"> | <img src="docs/design/results.png" width="172" alt="Final score, progress bars, scored word and replay actions"> | <img src="docs/design/answers.png" width="172" alt="Missed filter selected with solutions grouped by length"> |
+| <img src="docs/design/setup.png" width="172" alt="Seven letters, 60 seconds and Exceptional+ selected"> | <img src="docs/design/play-timed.png" width="172" alt="Seven bank tiles and disabled Submit"> | <img src="docs/design/results.png" width="172" alt="Final score, progress bars, scored word and replay actions"> | <img src="docs/design/answers.png" width="172" alt="Missed filter selected with solutions grouped by length"> |
 
-- Setup: [Maximum threshold with sound and haptics off](docs/design/home-maximum.png), [Custom time](docs/design/custom-time.png), [How to play](docs/design/how-to-play.png).
+- Setup: [Elite with sound and haptics off](docs/design/home-maximum.png), [Custom time](docs/design/custom-time.png), [How to play](docs/design/how-to-play.png).
 - Play: [Eight-letter practice with three tiles selected](docs/design/play-practice.png), [successful submission during score count-up](docs/design/play-feedback.png), [automatic submission at zero](docs/design/play-time-up.png).
 - Results: [No words scored](docs/design/results-empty.png). Answers remains available.
 
 These are full-resolution iOS 27.3 Simulator captures from different rounds.
-Practice uses an iPhone SE (3rd generation), timed play and empty results an
-iPhone 18 Pro Max, and the other screens an iPhone 18 Pro. Board contents,
+Setup and play use an iPhone SE (3rd generation). Board contents,
 scores and clock readings are examples, not fixtures.
 
 ## Identity and color
@@ -78,7 +77,7 @@ not emoji or a second display font.
 - **KeyTone** pairs `.dark` with ivory text, `.ivory` and `.lime` with deep text, and `.disabled` with a gray face and gray text. An ivory setup choice means selected; in play, ivory means available and lime means selected.
 - **KeyStyle** defaults to a 64 pt high lime key, radius 19, depth 5, bold 23 label. A press moves the label and face down by 65% of the depth without moving adjacent controls. Setup choices use radius 14 and depth 3. Submit and tiles use `KeyFace` with stationary `TapTarget`s instead of a release-driven button press.
 - **IconKey** places an 18 pt semibold symbol in a 40 pt translucent deep circle with a fine white rim and a 44 pt square hit area. Off states change both symbol and color. Keep accessible names, On/Off values and selected traits on choices.
-- **BoardSlider** has a 6 pt capsule track, lime fill, three quarter marks and a 28 pt ivory thumb in a 44 pt contact area. Support tap, drag and accessibility adjustment. The exact threshold is right-aligned in lime; the far left reads **Any**.
+- **Quality choices** use five equal setup keys. Keep the selected preset name in lime opposite Board quality. The keys show the eligible percentages, plus Any at the left.
 
 ## Layout and spacing
 
@@ -91,17 +90,18 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 | Play | 520 | 20 for the top bar, 10 for the board | 16 / 8 | `max(24, 0.067 * H)` |
 | Results | 500 | 5.5% of W | 26 / 14 | 22 / 14 |
 
-### [Setup and sheets](AnagramArena/HomeView.swift)
+### [Home](AnagramArena/HomeView.swift), [setup](AnagramArena/SetupView.swift) and sheets
 
-- Help sits at top left; sound and haptics sit at top right. Center the wordmark at 75% / 69% of W with flexible space above and below.
-- Stack Letters, Time limit and Minimum board score with 20 / 12 pt gaps. Options are 55 / 49 high with 9 pt gaps for letters and 7 for times. The infinity choice changes the title to Untimed practice. Custom changes from mint to lime and shows the selected seconds when active.
+- Home pairs Help and Settings above the wordmark. Use the native tab bar outside setup, play and results. Reuse flat match rows and monospaced scores, separated by fine dividers. Settings shares the sheet treatments.
+- In setup, Back and Help sit at top left; sound and haptics sit at top right. Center the wordmark at 60% / 48% of W with the mode just below.
+- Stack Letters, Time limit and Board quality with 20 / 12 pt gaps. Options are 55 / 49 high with 9 pt gaps for letters and 7 for times. The solo infinity choice changes the title to Untimed practice. Custom changes from mint to lime and shows the selected seconds when active.
 - Reserve a 23 pt line above the 68 / 60 pt Start key. Show a spinner and disable Start during preparation, then show a lime trophy and the rounded maximum, never the letters. A load error replaces Start with Try again.
 - Custom time uses a surface sheet with a 268 pt detent, drag handle, 24 pt side insets and 18 pt gaps. Focus the number pad in a deep, radius-14 field. Set time stays disabled until the entry is a positive whole number. The setup behind it stays still.
 - How to play uses a surface sheet with 24 pt padding, a fixed heading and scrolling copy. The points table sits on a deep inset with radius 16. Both sheets use an `IconKey` close control at top right.
 
 ### [Play](AnagramArena/Play/PlayView.swift) and [tile board](AnagramArena/Play/TileBoard.swift)
 
-The 48 pt top bar pairs Shuffle (58 wide) with a right-aligned `MM:SS` clock.
+The 48 pt top bar pairs Shuffle (58 wide) and Clear with a right-aligned `MM:SS` clock.
 Practice replaces the clock with a mint infinity label and a 96 pt Finish key.
 Center the score and count between flexible spacers. Reserve `min(150, 0.18 * H)`
 for feedback. No keyboard, scrolling, running word list or shifting controls.
