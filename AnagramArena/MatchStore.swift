@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 @Model
-final class MatchEntry {
+nonisolated final class MatchEntry {
     #Index<MatchEntry>([\.scope, \.active, \.date], [\.scope, \.dirty], [\.scope, \.opponent])
     @Attribute(.unique) var key: String
     var scope: String
@@ -87,6 +87,24 @@ final class MatchStore {
         query.fetchOffset = offset
         if limit > 0 { query.fetchLimit = limit }
         return try context.fetch(query).map { try $0.read() }
+    }
+
+    func career(opponent: String? = nil) async throws -> CareerData {
+        try await Self.readCareer(container: container, scope: scope, opponent: opponent)
+    }
+
+    @concurrent
+    private nonisolated static func readCareer(container: ModelContainer, scope: String, opponent: String?) async throws -> CareerData {
+        let context = ModelContext(container)
+        let query = FetchDescriptor<MatchEntry>(predicate: #Predicate {
+            $0.scope == scope && (opponent == nil || $0.opponent == opponent)
+        })
+        var rows: [MatchRecord] = []
+        try context.enumerate(query, batchSize: 128) { entry in
+            try Task.checkCancellation()
+            rows.append(try entry.read())
+        }
+        return CareerData(rows)
     }
 
     private func commit() throws {

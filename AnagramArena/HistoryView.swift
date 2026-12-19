@@ -164,9 +164,20 @@ struct FilterSheet: View {
                         FilterChoice(title: "Play style", choices: MatchFilter.Delivery.allCases, value: $filter.delivery) { $0.rawValue }
                         FilterChoice(title: "Selected minimum", choices: Quality.allCases, value: $filter.minimum) { $0.preset }
                     } else {
+                        HStack {
+                            Image(systemName: "magnifyingglass")
+                            TextField("Search opponent or mode", text: $filter.search)
+                                .autocorrectionDisabled()
+                                .submitLabel(.search)
+                            if !filter.search.isEmpty {
+                                Button { filter.search = "" } label: { Image(systemName: "xmark.circle.fill") }
+                                    .accessibilityLabel("Clear search")
+                            }
+                        }
+                        .font(.arena(16)).padding(12).background(Ink.deep, in: .rect(cornerRadius: 14))
                         Toggle("Bookmarks only", isOn: $filter.bookmarked).font(.arena(16))
                         FilterChoice(title: "Mode", choices: GameMode.allCases, value: $filter.mode) { $0.title }
-                        FilterChoice(title: "Opponent", choices: players.keys.sorted { players[$0]! < players[$1]! },
+                        FilterChoice(title: "Opponent", choices: players.keys.sorted { (players[$0] ?? "") < (players[$1] ?? "") },
                                      value: $filter.opponentID) { players[$0] ?? "Player" }
                         FilterChoice(title: "Outcome", choices: MatchFilter.Result.allCases, value: $filter.outcome) { $0.rawValue }
                     }
@@ -178,12 +189,13 @@ struct FilterSheet: View {
                         ArenaRule()
                         Toggle("Date range", isOn: $customDates).font(.arena(16))
                         if customDates {
-                            DatePicker("From", selection: $start, in: ...end, displayedComponents: .date)
-                            DatePicker("Through", selection: $end, in: start..., displayedComponents: .date)
+                            DatePicker("From", selection: $start, in: ...min(end, Date.now), displayedComponents: .date)
+                            DatePicker("Through", selection: $end, in: start...max(start, Date.now), displayedComponents: .date)
                         }
                     }
                 }
             }
+            .scrollDismissesKeyboard(.immediately)
             Button("Done") { dismiss() }.buttonStyle(KeyStyle(height: 56))
         }
         .padding(22)

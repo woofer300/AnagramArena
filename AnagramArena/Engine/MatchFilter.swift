@@ -16,6 +16,7 @@ nonisolated struct MatchFilter: Equatable, Sendable {
     var bookmarked = false
     var mode: GameMode?
     var opponentID: String?
+    var search = ""
     var size: Int?
     var seconds: Int?
     var quality: Quality?
@@ -32,11 +33,14 @@ nonisolated struct MatchFilter: Equatable, Sendable {
         if bookmarked && !record.bookmark { return false }
         if let mode, mode != plan.mode { return false }
         if let opponentID, record.opponent?.id != opponentID { return false }
+        if !search.isEmpty, !plan.mode.title.localizedCaseInsensitiveContains(search),
+           record.opponent?.name.localizedCaseInsensitiveContains(search) != true { return false }
         if let size, plan.config.size != size { return false }
         if let seconds, plan.config.seconds != seconds { return false }
         if let quality, plan.quality != quality { return false }
         if let minimum, plan.config.minimum != minimum { return false }
-        if let interval, record.date < interval.start || record.date >= interval.end { return false }
+        let date = record.local?.finish ?? record.date
+        if let interval, date < interval.start || date >= interval.end { return false }
         if let kind, kind != (plan.mode.isFriend ? .friends : plan.mode == .quick ? .online : .solo) { return false }
         if let delivery, delivery == .live ? plan.mode != .live : !plan.mode.isAsync { return false }
         switch outcome {

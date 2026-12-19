@@ -33,6 +33,9 @@ extension Arena {
             turns?.active = false
             turns = nil
             pendingRoute = nil
+            friendProfile = nil
+            historyFilter = MatchFilter()
+            performanceFilter = MatchFilter()
             activeMatches = []
             finding = false
             syncing = false

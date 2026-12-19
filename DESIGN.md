@@ -21,6 +21,7 @@ colors, drawing a second kind of key or adding a separate animation system.
 - [Compact live HUD](docs/design/live-play.png) is a simulator-hosted test rendering with a deliberately long nickname, not a Game Center session.
 - Results: [No words scored](docs/design/results-empty.png). Answers remains available.
 - Watch: [Single replay](docs/design/replay.png), [two-player replay](docs/design/replay-dual.png), [comparison](docs/design/comparison.png). The multiplayer examples use fixtures in the test target only.
+- Career: [Overview](docs/design/career.png), [performance trends](docs/design/performance.png), [history](docs/design/history.png) and [rivalry](docs/design/rivalry.png) are populated simulator test renders.
 
 These are full-resolution iOS 27.3 Simulator captures from different rounds.
 Setup and play use an iPhone SE (3rd generation). Board contents,
@@ -138,6 +139,15 @@ moving artwork is hidden from hit testing and accessibility.
 - [Replay](AnagramArena/Play/ReplayView.swift) puts a single timeline below the score chart. Stack two read-only boards vertically in multiplayer. Give each its own identity, score, word count and feedback lane. Use normal tile faces and the original flight and score curves at playback time, never implicit animations on seek.
 - Answers is a deep sheet with 20 pt side insets and 16 pt stack spacing. All, Missed and Found show counts on 45 pt keys. Default to All. Pin 38 pt length headers, longest first, and return to the top on filter changes.
 - Reuse `WordRow`: 48 high with a 1 pt divider and a 61 pt trailing points column. Points are lime in results and ivory in Answers. A mint filled check and **Found**, or a muted open circle and **Missed**, distinguish status without relying on color. Use the masked display word in rows, accessibility labels and feedback, never on tiles.
+
+### Career and friends
+
+Use the native segmented picker under the Career title. Group related
+measurements with flat rows, thin tracks and disclosure groups, not a card
+per value. The lifetime points figure uses the score motif. W/L/T indicators
+read from oldest to newest and use text as well as lime, coral and mint.
+Score trends are mint with a heavier lime rolling average. In head-to-head
+comparisons keep the local player on the left as in Results.
 
 ## Input and motion
 

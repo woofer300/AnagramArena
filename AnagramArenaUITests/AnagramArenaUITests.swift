@@ -230,4 +230,34 @@ struct AnagramArenaUITests {
         buttons["bookmark"].tap()
         #expect(!buttons["bookmark"].isSelected)
     }
+
+    @Test func careerNavigation() throws {
+        defer { app.terminate() }
+        try launch(["-letters", "7", "-seconds", "0", "-minimum", "97"])
+        let buttons = app.buttons
+        buttons["start"].tap()
+        try #require(buttons["finish"].waitForExistence(timeout: 4))
+        buttons["finish"].tap()
+        try #require(buttons["home"].waitForExistence(timeout: 4))
+        buttons["home"].tap()
+        try #require(buttons["See all"].waitForExistence(timeout: 5))
+        snapshot("Home")
+        buttons["See all"].tap()
+        try #require(buttons["History filters"].waitForExistence(timeout: 4))
+        snapshot("Game history")
+        buttons["History filters"].tap()
+        try #require(buttons["Done"].waitForExistence(timeout: 3))
+        snapshot("History filters")
+        buttons["Done"].tap()
+        buttons["Overview"].tap()
+        try #require(app.staticTexts["Unique words"].waitForExistence(timeout: 4))
+        snapshot("Career overview")
+        buttons["Performance"].tap()
+        try #require(app.staticTexts["Average score"].waitForExistence(timeout: 5))
+        snapshot("Career performance")
+        app.swipeUp()
+        snapshot("Speed and accuracy")
+        app.swipeUp()
+        snapshot("Distribution")
+    }
 }

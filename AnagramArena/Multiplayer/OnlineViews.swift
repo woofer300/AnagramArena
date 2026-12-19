@@ -88,10 +88,13 @@ struct FriendsView: View {
                     }
                     ForEach(list) { player in
                         HStack {
-                            Button { selected = player } label: {
+                            Button { arena.friendProfile = player } label: {
                                 HStack(spacing: 12) {
                                     Avatar(player: player)
-                                    Text(player.name).font(.arenaBold(18)).lineLimit(1)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(player.name).font(.arenaBold(18)).lineLimit(1)
+                                        Text("Head-to-head").font(.arena(14)).foregroundStyle(Ink.secondary)
+                                    }
                                     Spacer()
                                 }.contentShape(.rect)
                             }.buttonStyle(.plain)
@@ -99,7 +102,7 @@ struct FriendsView: View {
                         }
                         .padding(.vertical, 4)
                         .padding(.bottom, 10)
-                        .overlay(alignment: .bottom) { Divider() }
+                        .overlay(alignment: .bottom) { ArenaRule() }
                     }
                 } else {
                     AccountAccess()

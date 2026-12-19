@@ -24,7 +24,8 @@ struct ContentView: View {
                     }
                     .badge(arena.badge)
                     Tab("Friends", systemImage: "person.2.fill", value: Arena.Tab.friends) {
-                        FriendsView()
+                        if let player = arena.friendProfile { RivalryView(friend: player) }
+                        else { FriendsView() }
                     }
                     Tab("Career", systemImage: "chart.bar.fill", value: Arena.Tab.career) {
                         CareerView()

@@ -74,7 +74,7 @@ struct HomeView: View {
                         }
                         .buttonStyle(KeyStyle(height: compact ? 60 : 68))
                         .disabled(arena.finding)
-                        Button { arena.tab = .friends } label: {
+                        Button { arena.friendProfile = nil; arena.tab = .friends } label: {
                             Label("Challenge Friend", systemImage: "person.2.fill")
                         }
                         .buttonStyle(KeyStyle(tone: .ivory, height: 58))
@@ -102,7 +102,11 @@ struct HomeView: View {
                             HStack {
                                 Text("Recent games").font(.arenaBold(22))
                                 Spacer()
-                                Button("See all") { arena.tab = .career }.font(.arenaBold(16)).foregroundStyle(Ink.mint)
+                                Button("See all") {
+                                    arena.historyFilter = MatchFilter()
+                                    arena.careerPage = .history
+                                    arena.tab = .career
+                                }.font(.arenaBold(16)).foregroundStyle(Ink.mint)
                             }
                             .frame(minHeight: 40)
                             ForEach(recent) { record in MatchRow(record: record) }
@@ -186,22 +190,6 @@ struct MatchRow: View {
         case .friend: "Friend"
         case .live: "Live"
         }
-    }
-}
-
-struct CareerView: View {
-    @Environment(Arena.self) private var arena
-    @State private var filter = MatchFilter()
-
-    var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 8) {
-                PageHeading(title: "Career")
-                HistoryView(filter: $filter)
-            }
-            .padding(20).frame(maxWidth: 520)
-        }
-        .background { ArenaBackdrop() }
     }
 }
 

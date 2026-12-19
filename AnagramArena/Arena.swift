@@ -46,6 +46,10 @@ final class Arena {
 
     var screen = Screen.menu
     var tab = Tab.home
+    var careerPage = CareerPage.overview
+    var historyFilter = MatchFilter()
+    var performanceFilter = MatchFilter()
+    var friendProfile: Player?
     var issue: String?
     var me = Player.guest
     var store: MatchStore?
