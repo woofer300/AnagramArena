@@ -191,11 +191,12 @@ struct ReplayTests {
         let arena = Arena()
         let game = try recordedMatch()
         try await render(ResultsView(match: game, board: testBoard).environment(arena), name: "Comparison")
-        try await render(ReplayView(match: game, board: testBoard).environment(arena), name: "Dual replay")
-        try await render(ReplayView(match: game, board: testBoard).environment(arena), name: "Large dual replay",
-                         width: 440, height: 860)
+        let dual = ReplayView(match: game, board: testBoard).environment(arena).environment(\.scenePhase, .active)
+        try await render(dual, name: "Dual replay")
+        try await render(dual, name: "Large dual replay", width: 440, height: 860)
         var partial = game
         partial.detail.localTape = nil
-        try await render(ReplayView(match: partial, board: testBoard).environment(arena), name: "Partial replay")
+        try await render(ReplayView(match: partial, board: testBoard).environment(arena).environment(\.scenePhase, .active),
+                         name: "Partial replay")
     }
 }

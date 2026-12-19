@@ -138,8 +138,12 @@ struct ReplayView: View {
         .foregroundStyle(Ink.ivory).tint(Ink.lime)
         .background { ArenaBackdrop() }
         .task {
-            do { playback = try Playback(match, board: board) }
-            catch { failed = true }
+            guard playback == nil else { return }
+            do {
+                let replay = try Playback(match, board: board)
+                if phase == .active { replay.toggle() }
+                playback = replay
+            } catch { failed = true }
         }
         .onChange(of: phase) { _, phase in
             if phase != .active { playback?.playing = false }

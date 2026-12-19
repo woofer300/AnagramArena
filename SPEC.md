@@ -79,6 +79,7 @@ Design an original, polished portrait iPhone game. Aim for a modern competitive 
 
 ## Results, history and playback
 
+- Watch replay starts playback automatically at 1x, muted. Pause when the app becomes inactive and leave playback stopped at the end.
 - Show the final score, exact maximum, unique words found, total possible words and percentages of points and words captured. Include the original letters, selected settings, actual quality, date and cumulative score chart. Lists sort by descending word value, then alphabetically. Answers groups the archived full solution list by length, with local Found / Missed filters and, for comparisons, You / Opponent / Both / Missed annotations.
 - Show both identities, scores and counts, differential, outcome including forfeits, completion rates and two independently scrollable lists only for resolved matches. Show the actual local results, answers and replay immediately while waiting or if live delivery fails. Never replace missing results with zeros. Rematch with a new board using the same configuration. For public rematches request the same participants through GameKit if the original match is still available.
 - New board excludes the previous key. Solo also offers fresh practice on that board under the current rules. Watch replay is strictly read-only. It reconstructs stable tile IDs, homes, selection, submissions, feedback, scoring, timer and end events. Use a common elapsed-time axis even for asynchronous opponents. Stack the two boards vertically.
