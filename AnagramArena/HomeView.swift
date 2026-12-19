@@ -140,59 +140,68 @@ struct HomeView: View {
 struct MatchRow: View {
     @Environment(Arena.self) private var arena
     let record: MatchRecord
+    var showBookmark = false
 
     var body: some View {
         let plan = record.plan
-        Button { arena.open(record) } label: {
-            HStack(spacing: 12) {
-                Avatar(player: plan.mode == .solo ? record.me : record.opponent, size: 40)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(record.opponent?.name ?? plan.mode.title)
-                        .font(.arenaBold(17)).lineLimit(1)
-                    Text("\(plan.config.size) letters \u{00b7} \(plan.config.duration) \u{00b7} \(plan.preview)")
-                        .font(.arena(14)).foregroundStyle(Ink.secondary)
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                }
-                Spacer(minLength: 0)
-                VStack(alignment: .trailing, spacing: 4) {
-                    if let local = record.local {
-                        Text(local.score.formatted()).font(.numerals(18)).foregroundStyle(Ink.lime)
-                    } else {
-                        Text(record.status).font(.arenaBold(15)).foregroundStyle(Ink.mint)
+        HStack(spacing: 2) {
+            Button { arena.open(record) } label: {
+                HStack(spacing: 10) {
+                    Avatar(player: plan.mode == .solo ? record.me : record.opponent, size: 38)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text(record.opponent?.name ?? plan.mode.title).font(.arenaBold(17)).lineLimit(1)
+                            Spacer(minLength: 4)
+                            if let local = record.local {
+                                Text(local.score.formatted()).font(.numerals(18)).foregroundStyle(Ink.lime)
+                                if let rival = record.rival {
+                                    Text(rival.score.formatted()).font(.numerals(18)).foregroundStyle(Ink.mint)
+                                }
+                            }
+                        }
+                        Text("\(plan.config.size) letters \u{00b7} \(plan.config.duration) \u{00b7} \(plan.preview) \u{00b7} \(modeLabel)")
+                            .font(.arena(14)).foregroundStyle(Ink.secondary)
+                        HStack {
+                            Text(record.date, format: .dateTime.year().month(.abbreviated).day().hour().minute())
+                            Spacer(minLength: 4)
+                            Text(record.status).font(.arenaBold(13))
+                                .foregroundStyle(record.outcome == .loss ? Ink.coral : Ink.mint)
+                        }.font(.arena(12)).foregroundStyle(Ink.secondary)
                     }
-                    Text(record.date, format: .dateTime.month(.abbreviated).day().hour().minute())
-                        .font(.arena(12)).foregroundStyle(Ink.secondary).lineLimit(1)
+                    .lineLimit(1).minimumScaleFactor(0.78)
                 }
+                .padding(.vertical, 12).contentShape(.rect)
             }
-            .padding(.vertical, 13)
-            .contentShape(.rect)
-            .overlay(alignment: .bottom) { Divider() }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("matchRow")
+            if showBookmark { BookmarkButton(record: record) }
         }
-        .buttonStyle(.plain)
+        .overlay(alignment: .bottom) { ArenaRule() }
+    }
+
+    private var modeLabel: String {
+        switch record.plan.mode {
+        case .solo: record.plan.quality.title
+        case .quick: "Public"
+        case .friend: "Friend"
+        case .live: "Live"
+        }
     }
 }
 
 struct CareerView: View {
     @Environment(Arena.self) private var arena
-    @State private var history: [MatchRecord] = []
+    @State private var filter = MatchFilter()
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 8) {
                 PageHeading(title: "Career")
-                Text("History").font(.arenaBold(20)).foregroundStyle(Ink.mint)
-                if history.isEmpty {
-                    EmptyMessage(symbol: "clock", title: "No games yet", detail: "Finish a round to see it here.")
-                }
-                ForEach(history) { record in MatchRow(record: record) }
+                HistoryView(filter: $filter)
             }
             .padding(20).frame(maxWidth: 520)
         }
         .background { ArenaBackdrop() }
-        .task(id: arena.store?.revision) {
-            do { history = try arena.store?.records(active: false).filter(\.canReview) ?? [] }
-            catch { arena.report(error) }
-        }
     }
 }
 

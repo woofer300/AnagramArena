@@ -133,6 +133,15 @@ final class GameCenter: NSObject, GKLocalPlayerListener {
         return image
     }
 
+    func locate(_ friend: Player) async throws {
+        if players[friend.id] != nil { return }
+        let owner = player
+        let found = try await GKLocalPlayer.local.loadFriends(identifiedBy: [friend.id])
+        guard owner == player, let player = found.first(where: { $0.gamePlayerID == friend.id })
+        else { throw MatchError.unavailable }
+        remember(player)
+    }
+
     nonisolated func player(_ player: GKPlayer, receivedTurnEventFor match: GKTurnBasedMatch, didBecomeActive: Bool) {
         Task { @MainActor in
             guard player.gamePlayerID == self.player?.id else { return }
@@ -203,6 +212,13 @@ final class GameKitTurns: TurnTransport {
         try authorize()
         let matches = try await GKTurnBasedMatch.loadMatches()
         return matches.map(\.matchID)
+    }
+
+    func rematch(_ id: String) async throws -> TurnSnapshot {
+        try authorize()
+        let previous = try await GKTurnBasedMatch.load(withID: id)
+        try authorize()
+        return try await snapshot(previous.rematch())
     }
 
     func fetch(_ id: String) async throws -> TurnSnapshot {

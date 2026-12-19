@@ -20,6 +20,7 @@ colors, drawing a second kind of key or adding a separate animation system.
 - Play: [Eight-letter practice with three tiles selected](docs/design/play-practice.png), [successful submission during score count-up](docs/design/play-feedback.png), [automatic submission at zero](docs/design/play-time-up.png).
 - [Compact live HUD](docs/design/live-play.png) is a simulator-hosted test rendering with a deliberately long nickname, not a Game Center session.
 - Results: [No words scored](docs/design/results-empty.png). Answers remains available.
+- Watch: [Single replay](docs/design/replay.png), [two-player replay](docs/design/replay-dual.png), [comparison](docs/design/comparison.png). The multiplayer examples use fixtures in the test target only.
 
 These are full-resolution iOS 27.3 Simulator captures from different rounds.
 Setup and play use an iPhone SE (3rd generation). Board contents,
@@ -131,8 +132,10 @@ moving artwork is hidden from hit testing and accessibility.
 ### [Results and Answers](AnagramArena/ResultsView.swift)
 
 - Use 18 / 12 pt section gaps. Follow Final score with two 5 pt progress tracks, 15 pt apart. Pair exact totals with right-aligned percentages: lime for points, mint for words.
-- Place the mint Answers action beside **Your words**. Only the scored list scrolls. Sort by points descending, then alphabetically. With no scored words, center the dashed tile and guidance in the same space.
-- Anchor New board (62 / 54 high) above Replay this board and Home (dark, 50 high). Use 12 pt between rows and 10 between secondary keys. A new board shows a spinner and disables actions while loading.
+- Fix the Home / Back, result caption and personal bookmark above scrolling results. Place mint Answers beside **Your words** or **Words found**. Sort by points descending, then alphabetically. With no scored words, center the dashed tile and guidance in the same space.
+- Keep New board or Rematch beside Watch replay in a fixed bottom action row. Practice this board is the secondary solo action, not playback. A new board shows a spinner and disables actions while loading.
+- For competition, split the standing and word lists evenly. Use lime for the local player's score and solid line, mint for the opponent and dashed line. The score chart and original tile order follow the words. History rows share Home's alignment with an independent bookmark control.
+- [Replay](AnagramArena/Play/ReplayView.swift) puts a single timeline below the score chart. Stack two read-only boards vertically in multiplayer. Give each its own identity, score, word count and feedback lane. Use normal tile faces and the original flight and score curves at playback time, never implicit animations on seek.
 - Answers is a deep sheet with 20 pt side insets and 16 pt stack spacing. All, Missed and Found show counts on 45 pt keys. Default to All. Pin 38 pt length headers, longest first, and return to the top on filter changes.
 - Reuse `WordRow`: 48 high with a 1 pt divider and a 61 pt trailing points column. Points are lime in results and ivory in Answers. A mint filled check and **Found**, or a muted open circle and **Missed**, distinguish status without relying on color. Use the masked display word in rows, accessibility labels and feedback, never on tiles.
 

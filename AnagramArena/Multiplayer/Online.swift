@@ -160,8 +160,8 @@ extension Arena {
         Task {
             defer { if turns.active { finding = false } }
             do {
-                let record = try await turns.create(friend: setup.opponent, config: config,
-                                                    board: board, percentile: percentile)
+                let record = try await turns.create(friend: setup.opponent, config: config, board: board,
+                                                    percentile: percentile, rematchID: setup.rematchID)
                 guard turns.active else { return }
                 reloadRows()
                 if case .menu = screen, tab == .home { open(record) }
@@ -169,6 +169,20 @@ extension Arena {
                 if turns.active { report(error) }
             }
         }
+    }
+
+    func playAgain(_ record: MatchRecord, board: Board, percentile: Double) async {
+        let mode = record.plan.mode
+        var setup = Setup(mode: mode)
+        if mode == .quick {
+            setup.rematchID = record.id
+        } else if mode.isFriend {
+            guard let friend = record.opponent else { report(MatchError.unavailable); return }
+            do { try await center.locate(friend) } catch { report(error); return }
+            setup.opponent = friend
+        }
+        guard case .results(let visible, _) = screen, visible.record.id == record.id, !Task.isCancelled else { return }
+        confirm(setup, config: record.plan.config, board: board, percentile: percentile)
     }
 
     func playTurn(_ id: String) async {

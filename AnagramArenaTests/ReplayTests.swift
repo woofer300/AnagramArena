@@ -1,0 +1,152 @@
+import Foundation
+import SwiftUI
+import Testing
+@testable import AnagramArena
+
+@MainActor
+func recordedMatch(mode: GameMode = .friend) throws -> SavedMatch {
+    var match = testMatch(mode)
+    let plan = match.record.plan
+    let origin = ContinuousClock.now
+    let date = Date(timeIntervalSince1970: 1_800_000_000)
+    func tape(second: Bool) throws -> Recording {
+        let session = PlaySession(board: testBoard, seconds: plan.config.seconds, at: origin, homes: plan.homes,
+                                  date: date.addingTimeInterval(second ? 86_400 : 0))
+        func tap(_ id: Int, _ ms: Int) throws {
+            let column = try #require(session.round.homes.firstIndex(of: id))
+            session.send(.tap(.bank(column)), at: origin + .milliseconds(ms))
+        }
+        try tap(4, 200)
+        try tap(3, 400)
+        session.send(.tap(.word(0)), at: origin + .milliseconds(700))
+        session.send(.clear, at: origin + .seconds(1))
+        session.send(.shuffle, at: origin + .seconds(2))
+        for (i, word) in ["HUG", "HHG", "HUG", "HOG", "HUGE"].enumerated() {
+            if second && i == 4 { break }
+            let instant = (3 + i * 5) * 1_000
+            for (j, letter) in word.enumerated() {
+                let id = try #require(testBoard.letters.indices.first {
+                    testBoard.letters[$0] == letter && !session.round.selection.contains($0)
+                })
+                try tap(id, instant + j * 200)
+            }
+            session.send(.submit, at: origin + .milliseconds(instant + 900))
+        }
+        for i in 0..<18 {
+            try tap(4, 27_000 + i * 300)
+            session.send(.tap(.word(0)), at: origin + .milliseconds(27_100 + i * 300))
+        }
+        try tap(0, 59_000)
+        session.send(.clear, at: origin + .seconds(60))
+        return session.recording
+    }
+    let local = try tape(second: false)
+    try match.record.begin(at: date)
+    try match.record.finish(local.result)
+    match.detail.localTape = local.data
+    if mode != .solo {
+        let other = try tape(second: true)
+        try match.record.resolve(other: other.result, at: other.result.finish)
+        match.detail.rivalTape = other.data
+    }
+    return match
+}
+
+@MainActor
+struct ReplayTests {
+    @Test func reconstructionAndSeeking() throws {
+        let match = try recordedMatch()
+        let playback = try Playback(match, board: testBoard)
+        let track = playback.tracks[0]
+        #expect(playback.tracks.count == 2)
+        #expect(track.frame(at: 0).round.homes == match.record.plan.homes)
+        #expect(track.frame(at: 450).round.selection == [4, 3])
+        #expect(track.frame(at: 750).round.selection == [3])
+        #expect(track.frame(at: 1_000).round.selection.isEmpty)
+        let order = track.frame(at: 2_000).round.homes
+        #expect(order != match.record.plan.homes)
+        let first = track.frame(at: 4_000)
+        #expect(first.motion.messages.first?.submission.message == "H** (+100)")
+        #expect(first.round.score == 100)
+        #expect(track.frame(at: 9_000).motion.messages.first?.submission.verdict == .invalid)
+        #expect(track.frame(at: 14_000).motion.messages.first?.submission.verdict == .duplicate)
+        for _ in 0..<4 {
+            let final = track.frame(at: 60_000)
+            #expect(final.round.score == 600 && final.round.end == .timeUp)
+            #expect(final.round.homes == order)
+            #expect(final.motion.messages.first?.submission.verdict == .invalid)
+            #expect(track.frame(at: 27_050).round.selection == [4])
+            let rewound = track.frame(at: 4_000)
+            #expect(rewound.round.score == 100 && rewound.motion.messages.count == 1)
+            #expect(rewound.motion.flights[3].origin == first.motion.flights[3].origin)
+            #expect(track.frame(at: 200).round.selection == [4])
+        }
+        #expect(playback.tracks[1].frame(at: 4_000).round.score == 100)
+        #expect(playback.tracks[1].frame(at: 60_000).round.score == 200)
+        #expect(match.record.outcome == .win && match.record.local?.score == 600)
+    }
+
+    @Test func speedPauseAndSilentSeeking() throws {
+        let now = ContinuousClock.now
+        let playback = try Playback(recordedMatch(mode: .solo), board: testBoard)
+        playback.muted = false
+        playback.speed = 4
+        playback.toggle(at: now)
+        let firstCue = playback.tick(at: now + .milliseconds(50))
+        #expect(firstCue == .select && playback.ms == 200)
+        playback.seek(9, at: now + .seconds(1))
+        let silent = playback.tick(at: now + .milliseconds(1_005))
+        #expect(silent == nil && playback.ms == 9_020)
+        playback.toggle(at: now + .seconds(2))
+        _ = playback.tick(at: now + .seconds(15))
+        #expect(playback.ms == 9_020)
+        playback.seek(-5)
+        #expect(playback.ms == 0)
+        playback.seek(200)
+        #expect(playback.ms == 60_000 && !playback.playing)
+    }
+
+    @Test func historicalAnswersAndVersionHandling() async throws {
+        var game = try recordedMatch()
+        game.detail.rivalTape = Data([7])
+        let localOnly = try Playback(game, board: testBoard)
+        #expect(localOnly.tracks.count == 1)
+        let board = try await BoardLibrary.shared.historicalBoard(game)
+        #expect(board.solutions == testBoard.solutions)
+        #expect(board.points == game.record.plan.points)
+        var futurePlan = game.record.plan
+        futurePlan.versions.replay += 1
+        let local = try #require(game.record.local)
+        #expect(throws: MatchError.self) {
+            try ReplayTrack(plan: futurePlan, board: board, player: challenger, result: local,
+                            tape: game.detail.localTape!)
+        }
+    }
+
+    @Test func filtersPagingAndBookmarks() throws {
+        let store = try MatchStore(container: MatchStore.open(inMemory: true), scope: challenger.id)
+        let first = try recordedMatch()
+        let other = try recordedMatch(mode: .solo)
+        try store.save(first)
+        try store.save(other)
+        try store.toggleBookmark(first.record.id)
+        let records = try store.records(active: false)
+        #expect(records.map(\.id) == [first.record.id, other.record.id])
+        #expect(try store.records(active: false, offset: 1, limit: 1).map(\.id) == [other.record.id])
+        #expect(try store.records(active: false, opponent: opponent.id).map(\.id) == [first.record.id])
+        var filter = MatchFilter(bookmarked: true, mode: .friend, opponentID: opponent.id, size: 7, seconds: 60,
+                                 quality: .exceptional, outcome: .win)
+        #expect(records.filter(filter.includes).map(\.id) == [first.record.id])
+        filter.quality = .elite
+        #expect(records.filter(filter.includes).isEmpty)
+    }
+
+    @Test func comparativeLayouts() async throws {
+        let arena = Arena()
+        let game = try recordedMatch()
+        try await render(ResultsView(match: game, board: testBoard).environment(arena), name: "Comparison")
+        try await render(ReplayView(match: game, board: testBoard).environment(arena), name: "Dual replay")
+        try await render(ReplayView(match: game, board: testBoard).environment(arena), name: "Large dual replay",
+                         width: 440, height: 860)
+    }
+}

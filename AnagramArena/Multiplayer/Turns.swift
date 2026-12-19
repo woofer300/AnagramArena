@@ -18,6 +18,7 @@ enum TurnWrite: Equatable {
 @MainActor
 protocol TurnTransport: AnyObject {
     func find(friend: Player?) async throws -> TurnSnapshot
+    func rematch(_ id: String) async throws -> TurnSnapshot
     func ids() async throws -> [String]
     func fetch(_ id: String) async throws -> TurnSnapshot
     func accept(_ id: String) async throws -> TurnSnapshot
@@ -43,10 +44,13 @@ final class Turns {
         guard active, updating.insert(id).inserted else { throw MatchError.unavailable }
     }
 
-    func create(friend: Player?, config: GameConfig, board: Board, percentile: Double) async throws -> MatchRecord {
+    func create(friend: Player?, config: GameConfig, board: Board, percentile: Double,
+                rematchID: String? = nil) async throws -> MatchRecord {
         let mode: GameMode = friend == nil ? .quick : .friend
         guard config.valid(for: mode) else { throw MatchError.invalid }
-        let snapshot = try await transport.find(friend: friend)
+        let snapshot: TurnSnapshot
+        if let rematchID { snapshot = try await transport.rematch(rematchID) }
+        else { snapshot = try await transport.find(friend: friend) }
         try lock(snapshot.id)
         defer { updating.remove(snapshot.id) }
         if let data = snapshot.data, !data.isEmpty {
@@ -144,10 +148,11 @@ final class Turns {
         var snapshot = try await transport.fetch(id)
         var (state, board) = try await read(snapshot)
         var game = try merge(snapshot, state: state, board: board)
-        guard game.record.canDecline, state.rounds.isEmpty else { throw MatchError.invalid }
+        guard (game.record.canDecline && state.rounds.isEmpty) ||
+                (accept && snapshot.invited && state.plan.mode == .quick) else { throw MatchError.invalid }
         if accept {
             if snapshot.invited { snapshot = try await transport.accept(id) }
-            if game.record.phase == .invited { try game.record.respond(accept: true) }
+            if game.record.phase == .invited, state.plan.mode == .friend { try game.record.respond(accept: true) }
             game.record.phase = snapshot.mine ? .ready : .waiting
         } else {
             state.declined = true

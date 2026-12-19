@@ -126,6 +126,7 @@ struct AnagramArenaUITests {
         try #require(app.staticTexts["timer"].wait(for: \.label, toEqual: "00:00", timeout: 6))
         snapshot("Time up")
         try #require(buttons["answers"].waitForExistence(timeout: 4))
+        try #require(app.staticTexts["timer"].waitForNonExistence(timeout: 2))
         #expect(app.staticTexts["finalScore"].label == "0")
         snapshot("Timed results")
         buttons["answers"].tap()
@@ -200,5 +201,33 @@ struct AnagramArenaUITests {
         #expect(app.buttons["replay"].exists)
         #expect(!app.buttons["finish"].exists)
         #expect(!app.staticTexts["timer"].exists)
+    }
+
+    @Test func interactiveReplayAndBookmark() throws {
+        defer { app.terminate() }
+        try launch(["-letters", "7", "-seconds", "0", "-minimum", "97"])
+        let buttons = app.buttons
+        buttons["start"].tap()
+        try #require(bank(0).waitForExistence(timeout: 4))
+        bank(0).tap()
+        bank(1).tap()
+        buttons["shuffle"].tap()
+        buttons["finish"].tap()
+        try #require(buttons["watchReplay"].waitForExistence(timeout: 4))
+        buttons["bookmark"].tap()
+        #expect(buttons["bookmark"].isSelected)
+        buttons["watchReplay"].tap()
+        try #require(buttons["playPause"].waitForExistence(timeout: 4))
+        snapshot("Solo replay")
+        buttons["playPause"].tap()
+        buttons["closeReplay"].tap()
+        try #require(buttons["home"].waitForExistence(timeout: 4))
+        buttons["home"].tap()
+        try #require(buttons["matchRow"].firstMatch.waitForExistence(timeout: 5))
+        buttons["matchRow"].firstMatch.tap()
+        try #require(buttons["bookmark"].waitForExistence(timeout: 4))
+        #expect(buttons["bookmark"].isSelected)
+        buttons["bookmark"].tap()
+        #expect(!buttons["bookmark"].isSelected)
     }
 }

@@ -7,6 +7,7 @@ struct Setup {
     var opponent: Player?
     var config = GameConfig.standard
     var excluding: String?
+    var rematchID: String?
 }
 
 @Observable

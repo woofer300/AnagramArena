@@ -9,6 +9,7 @@ private final class TestTurnPort: TurnTransport {
     var failAfterWrite = false
 
     func find(friend: Player?) async throws -> TurnSnapshot { snapshot }
+    func rematch(_ id: String) async throws -> TurnSnapshot { snapshot }
     func ids() async throws -> [String] { [snapshot.id] }
     func fetch(_ id: String) async throws -> TurnSnapshot { snapshot }
     func accept(_ id: String) async throws -> TurnSnapshot {

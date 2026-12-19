@@ -41,7 +41,7 @@ struct PlayView: View {
                         Spacer(minLength: 0)
                         scoreboard(now: now, width: width, compact: compact)
                         Spacer(minLength: 0)
-                        feedback(now: now)
+                        FeedbackLayer(messages: session.motion.messages, now: now)
                             .frame(height: min(150, height * 0.18))
                     }
                 }
@@ -146,7 +146,7 @@ struct PlayView: View {
             if mode == .live, let live {
                 HStack(spacing: 9) {
                     Text(live.connectionLabel ?? live.friend.name).lineLimit(1).minimumScaleFactor(0.76)
-                    Text(live.progress.score.formatted()).font(.numerals(20))
+                    Text("\(live.progress.score.formatted()) pts").font(.numerals(19))
                     Text("\(live.progress.count) words")
                 }
                 .foregroundStyle(Ink.mint)
@@ -158,9 +158,15 @@ struct PlayView: View {
         .background { TrackLines().frame(width: width, height: width * 0.86) }
     }
 
-    private func feedback(now: ContinuousClock.Instant) -> some View {
+}
+
+struct FeedbackLayer: View {
+    let messages: [FloatingMessage]
+    let now: ContinuousClock.Instant
+    var size: CGFloat = 19
+
+    var body: some View {
         GeometryReader { geometry in
-            let messages = session.motion.messages
             let height = geometry.size.height
             ZStack {
                 ForEach(messages) { message in
@@ -169,7 +175,7 @@ struct PlayView: View {
                         let index = messages[0].id - message.id
                         let dy = CGFloat(index) * min(31, height * 0.4 / CGFloat(max(1, messages.count - 1)))
                         Text(message.submission.message)
-                            .font(.arenaBold(19))
+                            .font(.arenaBold(size))
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
                             .foregroundStyle(feedbackColor(message.submission.verdict))

@@ -7,37 +7,45 @@ struct TileBoard: View {
     let width: CGFloat
     let compact: Bool
     let send: (Round.Action) -> Void
+    var playbackTime: ContinuousClock.Instant?
+    var playbackHeight: CGFloat = 58
 
     private var pitch: CGFloat { width / CGFloat(round.board.letters.count) }
     private var keyWidth: CGFloat { pitch - (pitch < 52 ? 4 : 5) }
-    private var keyHeight: CGFloat { min(compact ? 61 : 79, pitch * 0.68 + 34) }
-    private var rowPitch: CGFloat { keyHeight + (compact ? 10 : 13) }
+    private var keyHeight: CGFloat { playbackTime != nil ? playbackHeight : min(compact ? 61 : 79, pitch * 0.68 + 34) }
+    private var rowPitch: CGFloat { keyHeight + (playbackTime != nil ? 6 : compact ? 10 : 13) }
     private var radius: CGFloat { min(13, pitch * 0.23) }
 
     var body: some View {
         VStack(spacing: compact ? 11 : 15) {
-            submit
+            if playbackTime == nil { submit }
             ZStack {
                 ForEach(round.homes.indices, id: \.self) { column in
                     slot(.word(column), column: column, row: 0)
                     slot(.bank(column), column: column, row: 1)
                 }
-                MotionFrames(through: motion.tilesEnd) { time in
-                    ZStack {
-                        ForEach(round.board.letters.indices, id: \.self) { id in
-                            let flight = motion.flights[id]
-                            let point = flight.position(at: time)
-                            tile(id)
-                                .position(center(column: point.x, row: point.y))
-                                .zIndex(point == flight.destination ? 0 : 1)
-                        }
-                    }
+                if let playbackTime {
+                    artwork(at: playbackTime)
+                } else {
+                    MotionFrames(through: motion.tilesEnd) { time in artwork(at: time) }
                 }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
             }
             .frame(width: width, height: rowPitch * 2)
         }
+    }
+
+    private func artwork(at time: ContinuousClock.Instant) -> some View {
+        ZStack {
+            ForEach(round.board.letters.indices, id: \.self) { id in
+                let flight = motion.flights[id]
+                let point = flight.position(at: time)
+                tile(id)
+                    .position(center(column: point.x, row: point.y))
+                    .zIndex(point == flight.destination ? 0 : 1)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private func center(column: CGFloat, row: CGFloat) -> CGPoint {
@@ -73,8 +81,10 @@ struct TileBoard: View {
                 Capsule().fill(Ink.edge).frame(width: keyWidth * 0.31, height: 3)
                     .offset(y: keyHeight * 0.24)
             }
-            TapTarget(label: label, identifier: "\(name.lowercased()).\(column)") {
-                send(.tap(slot))
+            if playbackTime == nil {
+                TapTarget(label: label, identifier: "\(name.lowercased()).\(column)") {
+                    send(.tap(slot))
+                }
             }
         }
         .frame(width: pitch, height: rowPitch)
