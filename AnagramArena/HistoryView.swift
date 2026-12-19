@@ -142,6 +142,7 @@ struct FilterSheet: View {
     @State private var start = Calendar.current.date(byAdding: .day, value: -29, to: .now) ?? .now
     @State private var end = Date.now
     @State private var customDates = false
+    private let inset: CGFloat = 22
 
     var body: some View {
         let options = arena.store?.options
@@ -151,8 +152,12 @@ struct FilterSheet: View {
             HStack {
                 Text("Filters").font(.arenaBold(26))
                 Spacer()
-                Button("Reset") { filter = MatchFilter(); customDates = false }.font(.arenaBold(16))
+                Button("Reset") { filter = MatchFilter(); customDates = false }
+                    .font(.arenaBold(16)).foregroundStyle(Ink.mint)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("resetFilters")
             }
+            .padding(.horizontal, inset)
             ScrollView {
                 VStack(spacing: 8) {
                     if options?.needsRetry == true {
@@ -174,7 +179,7 @@ struct FilterSheet: View {
                             }
                         }
                         .font(.arena(16)).padding(12).background(Ink.deep, in: .rect(cornerRadius: 14))
-                        Toggle("Bookmarks only", isOn: $filter.bookmarked).font(.arena(16))
+                        filterToggle("Bookmarks only", isOn: $filter.bookmarked)
                         FilterChoice(title: "Mode", choices: GameMode.allCases, value: $filter.mode) { $0.title }
                         FilterChoice(title: "Opponent", choices: players.keys.sorted { (players[$0] ?? "") < (players[$1] ?? "") },
                                      value: $filter.opponentID) { players[$0] ?? "Player" }
@@ -186,18 +191,20 @@ struct FilterSheet: View {
                     FilterChoice(title: "Actual quality", choices: Quality.allCases, value: $filter.quality) { $0.title }
                     if performance {
                         ArenaRule()
-                        Toggle("Date range", isOn: $customDates).font(.arena(16))
+                        filterToggle("Date range", isOn: $customDates)
                         if customDates {
                             DatePicker("From", selection: $start, in: ...min(end, Date.now), displayedComponents: .date)
                             DatePicker("Through", selection: $end, in: start...max(start, Date.now), displayedComponents: .date)
                         }
                     }
                 }
+                .padding(.horizontal, inset)
             }
             .scrollDismissesKeyboard(.immediately)
             Button("Done") { dismiss() }.buttonStyle(KeyStyle(height: 56))
+                .padding(.horizontal, inset)
         }
-        .padding(22)
+        .padding(.vertical, inset)
         .foregroundStyle(Ink.ivory)
         .presentationBackground(Ink.surface)
         .onChange(of: customDates) { applyDates() }
@@ -211,6 +218,13 @@ struct FilterSheet: View {
             }
         }
         .task(id: arena.store?.resultsRevision) { await arena.store?.refreshOptions() }
+    }
+
+    private func filterToggle(_ title: String, isOn: Binding<Bool>) -> some View {
+        Toggle(title, isOn: isOn)
+            .font(.arena(16))
+            .frame(minHeight: 44)
+            .padding(.trailing, 2)
     }
 
     private func applyDates() {

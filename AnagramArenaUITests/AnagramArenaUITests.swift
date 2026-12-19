@@ -405,6 +405,12 @@ final class AnagramArenaUITests: XCTestCase {
         buttons["History filters"].tap()
         XCTAssertTrue(buttons["Done"].waitForExistence(timeout: 3))
         snapshot("History filters")
+        let bookmarks = app.switches["Bookmarks only"]
+        bookmarks.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        expectSwitch(bookmarks, on: true)
+        snapshot("Bookmarked filters")
+        buttons["resetFilters"].tap()
+        expectSwitch(bookmarks, on: false)
         buttons["Done"].tap()
         buttons["Overview"].tap()
         XCTAssertTrue(app.staticTexts["Unique words"].waitForExistence(timeout: 4))
@@ -412,6 +418,15 @@ final class AnagramArenaUITests: XCTestCase {
         buttons["Performance"].tap()
         XCTAssertTrue(app.staticTexts["Average score"].waitForExistence(timeout: 5))
         snapshot("Career performance")
+        buttons["Filters"].tap()
+        let dates = app.switches["Date range"]
+        XCTAssertTrue(dates.waitForExistence(timeout: 3))
+        dates.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        expectSwitch(dates, on: true)
+        snapshot("Performance filters")
+        buttons["resetFilters"].tap()
+        expectSwitch(dates, on: false)
+        buttons["Done"].tap()
         app.swipeUp()
         snapshot("Speed and accuracy")
         app.swipeUp()
@@ -436,6 +451,11 @@ final class AnagramArenaUITests: XCTestCase {
         tabs["Friends"].tap()
         tabs["Career"].tap()
         XCTAssertTrue(buttons["matchRow"].firstMatch.exists)
+    }
+
+    private func expectSwitch(_ control: XCUIElement, on: Bool) {
+        let state = NSPredicate(format: "value == %@", on ? "1" : "0")
+        wait(for: [expectation(for: state, evaluatedWith: control)], timeout: 3)
     }
 
     func testSettingsAndOfflineAccess() {

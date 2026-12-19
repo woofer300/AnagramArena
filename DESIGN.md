@@ -164,6 +164,11 @@ Keep Home rows, friend photos and search results in place during refresh. Show
 Finding friends only before the first result, never in place of No friends
 available, No matches or a populated list.
 
+The [History](docs/design/history-filters.png) and [Performance](docs/design/performance-filters.png)
+filter sheets keep the heading and Done key fixed. Use 44 pt minimum rows
+with 8 pt gaps. Put the 22 pt side insets inside the full-width scroll view
+so the edges of native switches remain visible.
+
 Group related measurements with flat rows, thin tracks and disclosure groups,
 not a card per value. The lifetime points figure uses the score motif. W/L/T indicators
 read from oldest to newest and use text as well as lime, coral and mint.
@@ -215,7 +220,7 @@ portrait frame, use the existing filenames and keep documentation images out
 of the app bundle.
 
 Use `testCustomTimedRound()` for the finished replay and `testCareerNavigation()` for
-the average round chart. `TurnTests`, `LiveTests`, `ReplayTests` and
+the filter sheets and average round chart. `TurnTests`, `LiveTests`, `ReplayTests` and
 `StatisticsTests` attach simulator-hosted SwiftUI renders for states that need
 other players or a populated archive. Check these at the intended point size;
 they omit system chrome and do not verify delivery through Apple services.
