@@ -107,10 +107,10 @@ final class MatchStore {
         return CareerData(rows)
     }
 
-    private func commit() throws {
+    private func commit(visibleChange: Bool = true) throws {
         do {
             try context.save()
-            revision += 1
+            if visibleChange { revision += 1 }
         } catch {
             context.rollback()
             throw error
@@ -145,7 +145,7 @@ final class MatchStore {
         row.active = !record.archived
         row.date = record.date
         row.opponent = record.opponent?.id
-        row.dirty = !fromCloud && record.local != nil
+        row.dirty = !fromCloud && record.readyForCloud
         if let detail {
             detail.data = bytes
         } else {
@@ -159,9 +159,9 @@ final class MatchStore {
         guard let row = try entry(id) else { throw MatchError.unavailable }
         var record = try row.read()
         record.bookmark.toggle()
-        record.bookmarkDate = date
+        record.bookmarkDate = max(date, record.bookmarkDate.addingTimeInterval(0.001))
         row.summary = try PropertyListEncoder().encode(record)
-        row.dirty = true
+        row.dirty = record.readyForCloud
         try commit()
         return record
     }
@@ -174,5 +174,48 @@ final class MatchStore {
             if record.plan.mode == .live { match.record.phase = .interrupted }
             try save(match)
         }
+    }
+
+    func pendingCloud(limit: Int = 12) throws -> [SavedMatch] {
+        let owner = scope
+        var query = FetchDescriptor<MatchEntry>(predicate: #Predicate { $0.scope == owner && $0.dirty },
+                                                sortBy: [SortDescriptor(\.date), SortDescriptor(\.key)])
+        query.fetchLimit = limit
+        return try context.fetch(query).map { row in
+            let record = try row.read()
+            guard record.readyForCloud, let match = try load(record.id) else { throw MatchError.invalid }
+            return match
+        }
+    }
+
+    func requeueArchive() throws {
+        let owner = scope
+        let query = FetchDescriptor<MatchEntry>(predicate: #Predicate { $0.scope == owner && !$0.dirty })
+        do {
+            try context.enumerate(query, batchSize: 128, allowEscapingMutations: true) { row in
+                row.dirty = try row.read().readyForCloud
+            }
+            try commit(visibleChange: false)
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
+
+    /// Also used for upload acknowledgments. Read again now, since the
+    /// bookmark or Game Center outcome might have changed during the request.
+    func incorporate(_ server: SavedMatch) throws -> MatchRecord? {
+        let id = server.record.id
+        let local = try load(id)
+        let merged = try local?.merging(server: server) ?? server
+        if merged != local {
+            try save(merged, fromCloud: merged == server)
+            return merged.record
+        }
+        if let row = try entry(id), row.dirty != (merged != server) {
+            row.dirty = merged != server
+            try commit(visibleChange: false)
+        }
+        return nil
     }
 }

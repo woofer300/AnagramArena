@@ -5,6 +5,7 @@
 //  Created by Chris Voon on 12/17/26.
 //
 
+import CloudKit
 import SwiftUI
 
 struct ContentView: View {
@@ -31,7 +32,7 @@ struct ContentView: View {
                         CareerView()
                     }
                 }
-                .id(arena.me.id)
+                .id(arena.store?.scope)
                 .sensoryFeedback(.selection, trigger: arena.tab) { _, _ in arena.preferences.haptics }
             case .setup(let setup):
                 SetupView(setup: setup)
@@ -63,7 +64,27 @@ struct ContentView: View {
         .sensoryFeedback(.impact(weight: .light, intensity: 0.9), trigger: arena.accents)
         .task { arena.launch() }
         .sheet(item: $center.sheet) { sheet in sheet }
-        .onChange(of: arena.store?.revision, initial: true) { arena.reloadRows() }
+        .onChange(of: arena.store?.revision, initial: true) {
+            arena.reloadRows()
+            arena.cloud.request(arena, delay: .seconds(1))
+        }
+        .onChange(of: arena.preferences.state) {
+            if arena.preferences.needsUpload { arena.cloud.request(arena, delay: .seconds(1)) }
+        }
+        .task(id: arena.canSyncArchive) {
+            guard arena.canSyncArchive else { arena.cloud.stop(); return }
+            while !Task.isCancelled {
+                arena.cloud.request(arena)
+                do { try await Task.sleep(for: .seconds(120)) } catch { return }
+            }
+        }
+        .task {
+            for await _ in NotificationCenter.default.notifications(named: .CKAccountChanged) {
+                arena.cloud.stop(accountChange: true)
+                arena.accountChanged(arena.center.player)
+                arena.cloud.request(arena)
+            }
+        }
         .task(id: arena.preferences.sound && phase != .background) {
             await GameAudio.shared.setActive(arena.preferences.sound && phase != .background)
         }

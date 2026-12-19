@@ -13,25 +13,85 @@ struct Setup {
 @Observable
 final class Preferences {
     private let defaults: UserDefaults
-    var sound: Bool { didSet { defaults.set(sound, forKey: "sound") } }
-    var haptics: Bool { didSet { defaults.set(haptics, forKey: "haptics") } }
+    private let key: String
+    let scope: String
+    private(set) var state: PreferenceState
+    private(set) var needsUpload: Bool
+
+    var sound: Bool {
+        get { state.sound }
+        set {
+            guard state.sound != newValue else { return }
+            state.sound = newValue
+            state.soundChanged = max(.now, state.soundChanged.addingTimeInterval(0.001))
+            persist()
+        }
+    }
+
+    var haptics: Bool {
+        get { state.haptics }
+        set {
+            guard state.haptics != newValue else { return }
+            state.haptics = newValue
+            state.hapticsChanged = max(.now, state.hapticsChanged.addingTimeInterval(0.001))
+            persist()
+        }
+    }
+
     var solo: GameConfig {
-        didSet {
+        get { state.solo }
+        set {
+            guard newValue.valid(for: .solo), state.solo != newValue else { return }
+            state.solo = newValue
+            state.soloChanged = max(.now, state.soloChanged.addingTimeInterval(0.001))
+            persist()
+        }
+    }
+
+    init(defaults: UserDefaults = .standard, scope: String = Player.guest.id) {
+        self.defaults = defaults
+        self.scope = scope
+        let key = "preferences." + scope
+        self.key = key
+        var saved = defaults.data(forKey: key).flatMap { try? PropertyListDecoder().decode(PreferenceState.self, from: $0) }
+            ?? PreferenceState()
+        if scope == Player.guest.id {
+            // Retain V1 defaults and the iOS launch argument overrides.
+            defaults.register(defaults: ["sound": true, "haptics": true, "letters": 7, "seconds": 60, "minimum": 97])
+            saved.sound = defaults.bool(forKey: "sound")
+            saved.haptics = defaults.bool(forKey: "haptics")
+            saved.solo = GameConfig(size: defaults.integer(forKey: "letters"),
+                                    seconds: defaults.integer(forKey: "seconds"),
+                                    minimum: Quality(rawValue: defaults.integer(forKey: "minimum")) ?? .exceptional)
+            if defaults.data(forKey: key) == nil {
+                let legacy = Date(timeIntervalSince1970: 0)
+                if !saved.sound { saved.soundChanged = legacy }
+                if !saved.haptics { saved.hapticsChanged = legacy }
+                if saved.solo != .standard { saved.soloChanged = legacy }
+            }
+        }
+        if !saved.solo.valid(for: .solo) { saved.solo = .standard }
+        state = saved
+        needsUpload = defaults.data(forKey: key) == nil || defaults.bool(forKey: key + ".dirty")
+    }
+
+    func incorporate(_ server: PreferenceState) {
+        let merged = state.merging(server: server)
+        if merged != state { state = merged }
+        persist(dirty: merged != server)
+    }
+
+    private func persist(dirty: Bool = true) {
+        needsUpload = dirty
+        defaults.set(dirty, forKey: key + ".dirty")
+        defaults.set(try? PropertyListEncoder().encode(state), forKey: key)
+        if scope == Player.guest.id {
+            defaults.set(sound, forKey: "sound")
+            defaults.set(haptics, forKey: "haptics")
             defaults.set(solo.size, forKey: "letters")
             defaults.set(solo.seconds, forKey: "seconds")
             defaults.set(solo.minimum.rawValue, forKey: "minimum")
         }
-    }
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-        defaults.register(defaults: ["sound": true, "haptics": true, "letters": 7, "seconds": 60, "minimum": 97])
-        sound = defaults.bool(forKey: "sound")
-        haptics = defaults.bool(forKey: "haptics")
-        let config = GameConfig(size: defaults.integer(forKey: "letters"),
-                                seconds: defaults.integer(forKey: "seconds"),
-                                minimum: Quality(rawValue: defaults.integer(forKey: "minimum")) ?? .exceptional)
-        solo = config.valid(for: .solo) ? config : .standard
     }
 }
 
@@ -56,8 +116,9 @@ final class Arena {
     var current: SavedMatch?
     var taps = 0
     var accents = 0
-    let preferences = Preferences()
-    private var unsaved: [String: SavedMatch] = [:]
+    var preferences = Preferences()
+    let cloud = CloudSync()
+    private var unsaved: [String: [String: SavedMatch]] = [:]
     let center = GameCenter()
     var turns: Turns?
     var live: LiveRoom?
@@ -68,11 +129,19 @@ final class Arena {
     var pendingRoute: String?
     var foreground = false
     var badge: Int { activeMatches.count { $0.phase == .ready || $0.phase == .invited } }
+    var canSyncArchive: Bool {
+        switch screen {
+        case .playing, .lobby: false
+        default: foreground && store != nil
+        }
+    }
 
     func launch() {
         guard store == nil else { return }
         do {
-            store = try MatchStore(container: MatchStore.open(), scope: me.id)
+            let scope = cloud.profiles.scope(me.id)
+            if scope != preferences.scope { preferences = Preferences(scope: scope) }
+            store = try MatchStore(container: MatchStore.open(), scope: scope)
             try store?.recoverUnfinished()
             connect()
         } catch { report(error) }
@@ -135,17 +204,17 @@ final class Arena {
             if match.record.plan.mode.isAsync { submit(match.record.id) }
             if match.record.plan.mode == .live { live?.finish(match) }
         } catch {
-            unsaved[match.record.id] = match
+            unsaved[store.scope, default: [:]][match.record.id] = match
             issue = "Couldn't save your round. Keep the app open and try again. \(error.localizedDescription)"
         }
     }
 
     func retrySaves() {
         guard let store else { launch(); return }
-        for (id, match) in unsaved where match.record.me.id == me.id {
+        for (id, match) in unsaved[store.scope, default: [:]] where match.record.me.id == me.id {
             do {
                 try store.save(match)
-                unsaved[id] = nil
+                unsaved[store.scope]?[id] = nil
                 if match.record.plan.mode.isAsync { submit(id) }
                 if match.record.plan.mode == .live { live?.finish(match) }
             } catch { report(error) }
@@ -154,9 +223,9 @@ final class Arena {
 
     func review(_ record: MatchRecord) async {
         do {
-            guard let match = try store?.load(record.id), match.record.canReview else { throw MatchError.unavailable }
+            guard let store, let match = try store.load(record.id), match.record.canReview else { throw MatchError.unavailable }
             let board = try await BoardLibrary.shared.historicalBoard(match)
-            guard me.id == record.me.id, case .menu = screen else { return }
+            guard self.store === store, me.id == record.me.id, case .menu = screen else { return }
             screen = .results(match, board)
         } catch { report(error) }
     }
@@ -173,7 +242,7 @@ final class Arena {
             try store.save(match)
             if self.store === store { try applyUpdate(match.record) }
         } catch {
-            unsaved[match.record.id] = match
+            unsaved[store.scope, default: [:]][match.record.id] = match
             report(error)
         }
     }

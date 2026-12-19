@@ -24,9 +24,11 @@ extension Arena {
     func accountChanged(_ player: Player?) {
         guard let store else { return }
         let identity = player ?? .guest
-        if identity.id != me.id {
+        let scope = cloud.profiles.scope(identity.id)
+        if identity.id != me.id || scope != store.scope {
             // Don't interrupt a guest round when initial authentication finishes.
-            if me == .guest, current != nil { return }
+            if me == .guest, identity != .guest, current != nil { return }
+            cloud.stop()
             if case .playing(let session) = screen { session.send(.forfeit) }
             live?.cancel()
             live = nil
@@ -41,11 +43,15 @@ extension Arena {
             syncing = false
             networkNote = nil
             current = nil
-            if me != .guest { screen = .menu }
+            screen = .menu
             me = identity
-            let newStore = MatchStore(container: store.container, scope: identity.id)
+            let newStore = MatchStore(container: store.container, scope: scope)
             self.store = newStore
+            preferences = Preferences(scope: scope)
             do { try newStore.recoverUnfinished() } catch { report(error) }
+            reloadRows()
+            retrySaves()
+            cloud.request(self)
         }
         me = identity
         guard center.available, let accountStore = self.store else {

@@ -1,0 +1,193 @@
+import Foundation
+import Testing
+@testable import AnagramArena
+
+/// A private database per account, with two records per change page. It can
+/// lose the response after committing, like an interrupted network request.
+private actor MemoryCloud: CloudTransport {
+    private var history: [CloudOwner: [CloudItem]] = [:]
+    private var dropReply = false
+    private var offline = false
+    private var identity: String? = "alice"
+
+    func accountID() async throws -> String? { identity }
+    func switchAccount(_ id: String?) { identity = id }
+    func loseNextReply() { dropReply = true }
+    func setOffline(_ value: Bool) { offline = value }
+
+    func changes(for owner: CloudOwner, since cursor: Data?) async throws -> CloudPage {
+        guard !offline else { throw URLError(.notConnectedToInternet) }
+        let items = history[owner, default: []]
+        let start = cursor.flatMap { Int(String(decoding: $0, as: UTF8.self)) } ?? 0
+        let end = min(items.count, start + 2)
+        return CloudPage(items: Array(items[start..<end]), cursor: Data("\(end)".utf8), more: end < items.count)
+    }
+
+    func save(_ items: [CloudItem], for owner: CloudOwner) async throws -> [CloudItem] {
+        guard !offline else { throw URLError(.notConnectedToInternet) }
+        var response: [CloudItem] = []
+        for item in items {
+            let old = history[owner]?.last { $0.key == item.key }
+            let value = try old.map { try item.merging(server: $0) } ?? item
+            let bytes = try PropertyListEncoder().encode(value)
+            let decoded = try PropertyListDecoder().decode(CloudItem.self, from: bytes).checked(owner: owner)
+            if old != decoded { history[owner, default: []].append(decoded) }
+            response.append(decoded)
+        }
+        if dropReply {
+            dropReply = false
+            throw URLError(.networkConnectionLost)
+        }
+        return response
+    }
+}
+
+@MainActor
+private struct Device {
+    let store: MatchStore
+    let sync: CloudSync
+    let settings: Preferences
+    let owner: CloudOwner
+    let defaults: UserDefaults
+
+    init(_ cloud: MemoryCloud, player: String = challenger.id) async throws {
+        let defaults = try #require(UserDefaults(suiteName: "ArenaTests.\(UUID().uuidString)"))
+        self.defaults = defaults
+        let sync = CloudSync(transport: cloud, defaults: defaults)
+        let id = try await sync.verifyAccount()
+        self.sync = sync
+        owner = CloudOwner(account: try #require(id), player: player)
+        let scope = sync.profiles.scope(player)
+        store = try MatchStore(container: MatchStore.open(inMemory: true), scope: scope)
+        settings = Preferences(defaults: defaults, scope: scope)
+    }
+
+    func transfer() async throws {
+        try await sync.transfer(owner: owner, store: store, preferences: settings)
+    }
+}
+
+@MainActor
+struct CloudTests {
+    @Test func offlineLostReplyAndPagedRestore() async throws {
+        let cloud = MemoryCloud()
+        let first = try await Device(cloud)
+        let game = try recordedMatch()
+        try first.store.save(game)
+        try first.store.save(recordedMatch(mode: .solo))
+        try first.store.toggleBookmark(game.record.id)
+        first.settings.sound = false
+        first.settings.solo = GameConfig(size: 6, seconds: 44, minimum: .elite)
+        await cloud.setOffline(true)
+        await #expect(throws: URLError.self) { try await first.transfer() }
+        #expect(try first.store.pendingCloud().count == 2)
+        #expect(try first.store.records(active: false).count == 2)
+        await cloud.setOffline(false)
+        await cloud.loseNextReply()
+        await #expect(throws: URLError.self) { try await first.transfer() }
+        #expect(try first.store.pendingCloud().count == 2)
+        try await first.transfer()
+        #expect(try first.store.pendingCloud().isEmpty)
+        #expect(!first.settings.needsUpload)
+
+        let second = try await Device(cloud)
+        try await second.transfer()
+        let revision = second.store.revision
+        try await second.transfer()
+        #expect(second.store.revision == revision)
+        let restored = try #require(try second.store.load(game.record.id))
+        #expect(restored.record.bookmark && restored.record.outcome == .win)
+        #expect(restored.detail == game.detail && restored.record.local == game.record.local)
+        let career = try await second.store.career()
+        #expect(career.lifetime.games == 2 && career.competition().record.games == 1)
+        #expect(!second.settings.sound && second.settings.solo == first.settings.solo)
+        let reopened = Preferences(defaults: second.defaults, scope: second.store.scope)
+        #expect(reopened.state == second.settings.state && !reopened.needsUpload)
+    }
+
+    @Test func concurrentBookmarkAndIndependentSettingsConverge() async throws {
+        let cloud = MemoryCloud()
+        let a = try await Device(cloud)
+        let b = try await Device(cloud)
+        let game = try recordedMatch()
+        try a.store.save(game)
+        try await a.transfer()
+        try await b.transfer()
+        let now = Date.now
+        let id = game.record.id
+        try a.store.toggleBookmark(id, at: now)
+        let snapshot = try #require(try a.store.load(id))
+        try a.store.toggleBookmark(id, at: now.addingTimeInterval(5))
+        _ = try a.store.incorporate(snapshot)
+        #expect(try a.store.pendingCloud().first?.record.bookmark == false)
+        try b.store.toggleBookmark(id, at: now.addingTimeInterval(2))
+        a.settings.haptics = false
+        b.settings.sound = false
+        try await b.transfer()
+        try await a.transfer()
+        try await b.transfer()
+        #expect(try a.store.summary(id)?.bookmark == false)
+        #expect(try b.store.summary(id)?.bookmark == false)
+        #expect(a.settings.state == b.settings.state && !a.settings.sound && !a.settings.haptics)
+        #expect(try b.store.pendingCloud().isEmpty)
+    }
+
+    @Test func pendingCannotOverwriteCompletionOrRemoveTape() throws {
+        let resolved = try recordedMatch()
+        var pending = resolved
+        pending.record.phase = .waiting
+        pending.detail.rivalTape = nil
+        pending.record.bookmark = true
+        pending.record.bookmarkDate = .now
+        let merged = try resolved.merging(server: pending)
+        #expect(merged.record.bookmark && merged.record.outcome == .win)
+        #expect(merged.detail == resolved.detail)
+        #expect(try pending.merging(server: resolved) == merged)
+        var missing = resolved
+        missing.detail.localTape = nil
+        #expect(try resolved.merging(server: missing).detail == resolved.detail)
+        #expect(throws: MatchError.self) { try resolved.checkedArchive(playerID: opponent.id) }
+        let other = try recordedMatch()
+        #expect(throws: MatchError.self) { try resolved.merging(server: other) }
+        var damaged = resolved
+        damaged.detail.rivalTape = Data([1, 255])
+        let recovered = try damaged.checkedArchive(playerID: challenger.id)
+        #expect(recovered.detail.rivalTape == nil && recovered.record.rival == resolved.record.rival)
+        damaged.detail = MatchDetail(solutions: ["HUG"])
+        #expect(throws: MatchError.self) { try damaged.checkedArchive(playerID: challenger.id) }
+    }
+
+    @Test func privateProfilesAndAccountChanges() async throws {
+        let cloud = MemoryCloud()
+        let a = try await Device(cloud)
+        let game = try recordedMatch()
+        try a.store.save(game)
+        a.settings.sound = false
+        try await a.transfer()
+        let otherPlayer = try await Device(cloud, player: opponent.id)
+        try await otherPlayer.transfer()
+        #expect(try otherPlayer.store.records(active: false).isEmpty)
+        #expect(otherPlayer.settings.sound)
+        await cloud.switchAccount("bob")
+        try await a.sync.verifyAccount()
+        let different = a.sync.profiles.scope(challenger.id)
+        #expect(different != a.store.scope)
+        await #expect(throws: MatchError.self) { try await a.transfer() }
+        let secondStore = MatchStore(container: a.store.container, scope: different)
+        #expect(try secondStore.records(active: false).isEmpty)
+        #expect(Preferences(defaults: a.defaults, scope: different).sound)
+        await cloud.switchAccount(nil)
+        try await a.sync.verifyAccount()
+        let signedOut = a.sync.profiles.scope(challenger.id)
+        #expect(signedOut != a.store.scope && signedOut != different)
+        await cloud.switchAccount("alice")
+        try await a.sync.verifyAccount()
+        #expect(a.sync.profiles.scope(challenger.id) == a.store.scope)
+        #expect(try a.store.summary(game.record.id)?.outcome == .win)
+        var profiles = ArchiveProfiles(defaults: a.defaults, hint: nil)
+        profiles.verify("alice", hint: Data([1]))
+        let same = ArchiveProfiles(defaults: a.defaults, hint: Data([1]))
+        let fresh = ArchiveProfiles(defaults: a.defaults, hint: Data([2]))
+        #expect(same.scope(challenger.id) == a.store.scope && fresh.scope(challenger.id) != a.store.scope)
+    }
+}

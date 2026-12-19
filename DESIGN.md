@@ -22,6 +22,7 @@ colors, drawing a second kind of key or adding a separate animation system.
 - Results: [No words scored](docs/design/results-empty.png). Answers remains available.
 - Watch: [Single replay](docs/design/replay.png), [two-player replay](docs/design/replay-dual.png), [comparison](docs/design/comparison.png). The multiplayer examples use fixtures in the test target only.
 - Career: [Overview](docs/design/career.png), [performance trends](docs/design/performance.png), [history](docs/design/history.png) and [rivalry](docs/design/rivalry.png) are populated simulator test renders.
+- [Settings](docs/design/settings.png) keeps private sync status and retry beside account and gameplay preferences.
 
 These are full-resolution iOS 27.3 Simulator captures from different rounds.
 Setup and play use an iPhone SE (3rd generation). Board contents,
@@ -96,6 +97,7 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 ### [Home](AnagramArena/HomeView.swift), [setup](AnagramArena/SetupView.swift) and sheets
 
 - [Home](docs/design/home.png) pairs Help and Settings above the wordmark and stacks lime online, ivory friend and dark solo keys in that order. Use the native Home / Friends / Career tab bar outside setup, play and results. Reuse flat match rows and monospaced scores, separated by fine dividers. Use Game Center photos when available, neutral SF Symbols otherwise. Settings shares the sheet treatments.
+- Keep iCloud availability secondary in Settings: neutral status copy, one compact refresh key, a progress indicator only while syncing. Offline practice needs no dismissal or sign-in.
 - In setup, Back and Help sit at top left; sound and haptics sit at top right. Center the wordmark at 60% / 48% of W with the mode just below.
 - Stack Letters, Time limit and Board quality with 20 / 12 pt gaps. Options are 55 / 49 high with 9 pt gaps for letters and 7 for times. The solo infinity choice changes the title to Untimed practice. Custom changes from mint to lime and shows the selected seconds when active.
 - Reserve a 23 pt line above the 68 / 60 pt Start key. Show a spinner and disable Start during preparation, then show a lime trophy and the rounded maximum, never the letters. A load error replaces Start with Try again.

@@ -260,4 +260,22 @@ struct AnagramArenaUITests {
         app.swipeUp()
         snapshot("Distribution")
     }
+
+    @Test func settingsAndOfflineAccess() throws {
+        defer { app.terminate() }
+        app.launch()
+        let buttons = app.buttons
+        try #require(buttons["Settings"].waitForExistence(timeout: 10))
+        buttons["Settings"].tap()
+        try #require(app.staticTexts["iCloud"].waitForExistence(timeout: 3))
+        snapshot("Settings")
+        buttons["Done"].tap()
+        try #require(buttons["solo"].waitForExistence(timeout: 4))
+        buttons["Play Online"].tap()
+        try #require(buttons["Back"].waitForExistence(timeout: 4))
+        snapshot("Online access")
+        buttons["Back"].tap()
+        buttons["solo"].tap()
+        try #require(buttons["start"].waitForExistence(timeout: 6))
+    }
 }

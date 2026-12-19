@@ -119,7 +119,10 @@ struct HomeView: View {
                 .frame(width: width)
                 .frame(maxWidth: .infinity)
             }
-            .refreshable { await arena.sync() }
+            .refreshable {
+                arena.cloud.request(arena)
+                await arena.sync()
+            }
         }
         .background { ArenaBackdrop() }
         .task(id: arena.store?.revision) {
@@ -221,6 +224,23 @@ struct SettingsView: View {
                     }
                 } else {
                     Button("Game Center sign-in") { dismiss(); arena.tab = .friends }
+                }
+                Divider()
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Label("iCloud", systemImage: "icloud")
+                        Spacer()
+                        Text(arena.cloud.status.label).font(.arena(15)).foregroundStyle(Ink.secondary)
+                        if arena.cloud.status == .checking {
+                            ProgressView().frame(width: 44, height: 44)
+                        } else {
+                            IconKey(symbol: "arrow.clockwise", label: "Sync now") { arena.cloud.request(arena) }
+                        }
+                    }
+                    Text(arena.cloud.explanation ?? (arena.cloud.status == .local
+                         ? "Games are saved here. Sign in to iCloud in Settings to sync this profile."
+                         : "History, bookmarks and preferences sync privately for this profile."))
+                        .font(.arena(15)).foregroundStyle(Ink.secondary)
                 }
                 Divider()
                 Button("Restore default solo settings") { preferences.solo = .standard }
