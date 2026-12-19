@@ -12,7 +12,7 @@ Use Swift and SwiftUI. Keep game logic independent of rendering. Preserve the ex
 
 ## Start a round
 
-- Home provides Solo Practice and recent games. Career contains the full chronological history. Settings and the setup shortcuts share persistent sound and haptic preferences. Remember solo settings, with a reset to the default in Settings. Keep tabs off the setup, gameplay and results screens.
+- Home provides Play Online, Challenge Friend, Solo Practice, active games and recent results. Hide empty sections; badge invitations and actionable turns. Friends lists searchable, authorized Game Center friends, with native management and challenge actions. Career contains the full chronological history. Settings and the setup shortcuts share persistent sound and haptic preferences. Remember solo settings, with a reset to the default in Settings. Keep tabs off the setup, gameplay and results screens.
 
 - Default to 7 letters, 60 seconds and Exceptional+. Public matches always use these settings. Solo and friend setup offers 6, 7, or 8 letters, 30/60/90/120 seconds and custom positive whole seconds. Untimed practice is solo only.
 - Minimum quality: Any / Standard+ / Rich+ / Exceptional+ / Elite select the top 100 / 50 / 15 / 3 / 1 percent of the chosen size. Assign each score the rank of its last tied entry divided by N minus one (zero-based). Classify actual scores at 0 / 50 / 85 / 97 / 99 percent as Sparse / Standard / Rich / Exceptional / Elite. Include all boundary ties, uniformly over unique eligible boards.
@@ -20,6 +20,15 @@ Use Swift and SwiftUI. Keep game logic independent of rendering. Preserve the ex
 - Start immediately with the board visible and interactive. No countdown or pause. Use a monotonic deadline. Stop accepting input at expiry, even if the timer display hasn't refreshed. Provide a Finish action in untimed practice.
 - At zero, automatically submit the letters already selected exactly once. One or two letters get the usual "Not in the vocabulary" feedback. An empty selection submits nothing. Leave the locked board visible briefly for final feedback and scoring, then animate into Results.
 - Backgrounding during timed play or practice ends the round without submitting the pending letters. Preserve earned points and found words. On return, start the transition to Results immediately, without the timeout delay. Never resume play. Transient inactivity alone does not end a round.
+
+## Game Center and asynchronous play
+
+- Use GameKit's scoped game player ID, nickname and small photo. `GameCenter` owns authentication and event listeners. Prompt for interactive sign-in only on request. Never require it for local practice. Keep guest and player stores separate; close the previous player's views on account change.
+- `GameKitTurns` adapts GameKit to `TurnTransport`. `Turns` owns the protocol and uses `MatchStore` for receipts and the outbox. Configure two seats; Quick Play has one unranked group. Confirm joining before calling find. Accept existing public data rather than replacing it with a newly generated board. No decline after public commitment.
+- Game Center sends invitations on passing the turn. For friend challenges the sender immediately passes a setup-only turn and the recipient plays **first**. The recipient may decline without a competitive result, including after Game Center accepts but before claiming play. The sender must wait for the recipient's round. Use `GKTurnTimeoutNone`, not an application expiry. This is turn-based, not simultaneous out-of-turn play.
+- On launch, foreground, manual refresh and GameKit events reconcile by match ID. Notification taps open details or results, never start the timer. Save a unique turn claim to Game Center and confirm it before exposing the board. Require network connectivity for that preflight. The actual round is local. Player turns have no countdown or pause.
+- Persist a finished round before transport. Retry by reloading first, including after ambiguous failures; never replay an already consumed turn. Until both results are confirmed show only the local round and a waiting status. Compare scores unless exactly one player forfeits; in that case the other wins. The second player sets both GameKit outcomes and ends the match. Use a bounded LZFSE envelope, respecting `matchDataMaximumSize`, keeping scores and words ahead of optional tapes.
+- Apple service configuration and two-account device behavior must be checked outside the simulator. See Apple's [turn-based lifecycle](https://developer.apple.com/documentation/gamekit/starting-turn-based-matches-and-passing-turns-between-players).
 
 ## Dictionary and board generation
 

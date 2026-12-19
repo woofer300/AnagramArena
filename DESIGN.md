@@ -92,7 +92,7 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 
 ### [Home](AnagramArena/HomeView.swift), [setup](AnagramArena/SetupView.swift) and sheets
 
-- Home pairs Help and Settings above the wordmark. Use the native tab bar outside setup, play and results. Reuse flat match rows and monospaced scores, separated by fine dividers. Settings shares the sheet treatments.
+- [Home](docs/design/home.png) pairs Help and Settings above the wordmark and stacks lime online, ivory friend and dark solo keys in that order. Use the native Home / Friends / Career tab bar outside setup, play and results. Reuse flat match rows and monospaced scores, separated by fine dividers. Use Game Center photos when available, neutral SF Symbols otherwise. Settings shares the sheet treatments.
 - In setup, Back and Help sit at top left; sound and haptics sit at top right. Center the wordmark at 60% / 48% of W with the mode just below.
 - Stack Letters, Time limit and Board quality with 20 / 12 pt gaps. Options are 55 / 49 high with 9 pt gaps for letters and 7 for times. The solo infinity choice changes the title to Untimed practice. Custom changes from mint to lime and shows the selected seconds when active.
 - Reserve a 23 pt line above the 68 / 60 pt Start key. Show a spinner and disable Start during preparation, then show a lime trophy and the rounded maximum, never the letters. A load error replaces Start with Try again.

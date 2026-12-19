@@ -55,11 +55,29 @@ struct HomeView: View {
                     HStack {
                         IconKey(symbol: "questionmark", label: "How to play") { guide = true }
                         Spacer()
+                        if let player = arena.center.player {
+                            Button { arena.center.profile() } label: {
+                                HStack {
+                                    Avatar(player: player, size: 32)
+                                    Text(player.name).font(.arenaBold(16)).lineLimit(1)
+                                }
+                            }.buttonStyle(.plain)
+                            Spacer()
+                        }
                         IconKey(symbol: "gearshape.fill", label: "Settings") { settings = true }
                     }
                     Wordmark(width: width * (compact ? 0.58 : 0.68))
                         .padding(.bottom, compact ? 8 : 18)
                     VStack(spacing: 12) {
+                        Button { arena.screen = .online } label: {
+                            Label("Play Online", systemImage: "globe")
+                        }
+                        .buttonStyle(KeyStyle(height: compact ? 60 : 68))
+                        .disabled(arena.finding)
+                        Button { arena.tab = .friends } label: {
+                            Label("Challenge Friend", systemImage: "person.2.fill")
+                        }
+                        .buttonStyle(KeyStyle(tone: .ivory, height: 58))
                         Button {
                             arena.screen = .setup(Setup(mode: .solo, config: arena.preferences.solo))
                         } label: {
@@ -68,6 +86,17 @@ struct HomeView: View {
                         .buttonStyle(KeyStyle(tone: .dark, height: 58))
                         .accessibilityIdentifier("solo")
                     }
+                    if arena.finding { ProgressView("Connecting to Game Center") }
+                    if let note = arena.networkNote {
+                        Button { Task { await arena.sync() } } label: {
+                            Label("Sync paused. Tap to retry.", systemImage: "arrow.clockwise")
+                                .font(.arena(15)).foregroundStyle(Ink.secondary)
+                        }
+                        .accessibilityHint(note)
+                    }
+                    active("Your Turn", phases: [.ready])
+                    active("Pending Challenges", phases: [.invited, .sending])
+                    active("Waiting for Opponent", phases: [.waiting, .submitting])
                     if !recent.isEmpty {
                         VStack(spacing: 2) {
                             HStack {
@@ -86,6 +115,7 @@ struct HomeView: View {
                 .frame(width: width)
                 .frame(maxWidth: .infinity)
             }
+            .refreshable { await arena.sync() }
         }
         .background { ArenaBackdrop() }
         .task(id: arena.store?.revision) {
@@ -95,6 +125,16 @@ struct HomeView: View {
         .sheet(isPresented: $settings) { SettingsView() }
         .sheet(isPresented: $guide) { PlayGuide() }
     }
+
+    @ViewBuilder private func active(_ title: String, phases: [MatchPhase]) -> some View {
+        let records = arena.activeMatches.filter { phases.contains($0.phase) }
+        if !records.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.arenaBold(22))
+                ForEach(records) { record in MatchRow(record: record) }
+            }
+        }
+    }
 }
 
 struct MatchRow: View {
@@ -103,12 +143,9 @@ struct MatchRow: View {
 
     var body: some View {
         let plan = record.plan
-        Button { Task { await arena.review(record) } } label: {
+        Button { arena.open(record) } label: {
             HStack(spacing: 12) {
-                Image(systemName: "person.fill")
-                    .foregroundStyle(Ink.secondary)
-                    .frame(width: 40, height: 40)
-                    .background(Ink.surface, in: .circle)
+                Avatar(player: plan.mode == .solo ? record.me : record.opponent, size: 40)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(record.opponent?.name ?? plan.mode.title)
                         .font(.arenaBold(17)).lineLimit(1)
@@ -120,6 +157,8 @@ struct MatchRow: View {
                 VStack(alignment: .trailing, spacing: 4) {
                     if let local = record.local {
                         Text(local.score.formatted()).font(.numerals(18)).foregroundStyle(Ink.lime)
+                    } else {
+                        Text(record.status).font(.arenaBold(15)).foregroundStyle(Ink.mint)
                     }
                     Text(record.date, format: .dateTime.month(.abbreviated).day().hour().minute())
                         .font(.arena(12)).foregroundStyle(Ink.secondary).lineLimit(1)
@@ -171,6 +210,21 @@ struct SettingsView: View {
                 }
                 Toggle(isOn: $preferences.sound) { Label("Sound effects", systemImage: "speaker.wave.2.fill") }
                 Toggle(isOn: $preferences.haptics) { Label("Haptics", systemImage: "iphone.radiowaves.left.and.right") }
+                Divider()
+                if let player = arena.center.player {
+                    Button {
+                        arena.center.profile()
+                    } label: {
+                        HStack {
+                            Avatar(player: player)
+                            Text(player.name)
+                            Spacer()
+                            Text("Game Center").foregroundStyle(Ink.mint).font(.arena(15))
+                        }
+                    }
+                } else {
+                    Button("Game Center sign-in") { dismiss(); arena.tab = .friends }
+                }
                 Divider()
                 Button("Restore default solo settings") { preferences.solo = .standard }
                     .foregroundStyle(Ink.mint).disabled(preferences.solo == .standard)

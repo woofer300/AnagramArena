@@ -1,0 +1,255 @@
+import Foundation
+import GameKit
+import SwiftUI
+import UIKit
+
+extension Player {
+    init(_ player: GKPlayer) {
+        self.init(id: player.gamePlayerID, name: player.alias.isEmpty ? player.displayName : player.alias)
+    }
+}
+
+struct SignInSheet: Identifiable, UIViewControllerRepresentable {
+    let id = UUID()
+    let controller: UIViewController
+    func makeUIViewController(context: Context) -> UIViewController { controller }
+    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
+}
+
+@Observable
+final class GameCenter: NSObject, GKLocalPlayerListener {
+    private(set) var player: Player?
+    private(set) var restricted = false
+    private(set) var friends: [Player] = []
+    private(set) var friendsNote: String?
+    private(set) var loadingFriends = false
+    private(set) var authNote: String?
+    private(set) var players: [String: GKPlayer] = [:]
+    private let photos = NSCache<NSString, UIImage>()
+    private var authUI: UIViewController?
+    private var requested = false
+    private var installed = false
+    var sheet: SignInSheet?
+    var onAccount: ((Player?) -> Void)?
+    var onTurn: ((String, Bool) -> Void)?
+    var onInvite: ((GKInvite) -> Void)?
+    var onChallenge: ((Player, GameMode) -> Void)?
+    var available: Bool { player != nil && !restricted }
+
+    func connect() {
+        guard !installed else { return }
+        installed = true
+        GKLocalPlayer.local.authenticateHandler = { [weak self] controller, error in
+            Task { @MainActor in
+                self?.authenticated(controller, error: error)
+            }
+        }
+    }
+
+    private func authenticated(_ controller: UIViewController?, error: Error?) {
+        let local = GKLocalPlayer.local
+        authUI = controller
+        if let controller {
+            if requested { sheet = SignInSheet(controller: controller) }
+            authNote = nil
+        } else {
+            requested = false
+            sheet = nil
+            authNote = error?.localizedDescription
+        }
+        let identity = local.isAuthenticated ? Player(local) : nil
+        restricted = local.isAuthenticated && local.isMultiplayerGamingRestricted
+        if identity?.id != player?.id {
+            if player != nil { local.unregisterListener(self) }
+            players.removeAll()
+            photos.removeAllObjects()
+            friends.removeAll()
+            friendsNote = nil
+            if let identity {
+                players[identity.id] = local
+                local.register(self)
+            }
+        }
+        player = identity
+        onAccount?(identity)
+    }
+
+    func signIn() {
+        requested = true
+        if let authUI {
+            sheet = SignInSheet(controller: authUI)
+        } else if player == nil {
+            installed = false
+            connect()
+        }
+    }
+
+    func profile() {
+        GKAccessPoint.shared.trigger(player: GKLocalPlayer.local) {}
+    }
+
+    func manageFriends() {
+        GKAccessPoint.shared.triggerForFriending { [weak self] in
+            Task { @MainActor in await self?.loadFriends() }
+        }
+    }
+
+    func loadFriends() async {
+        guard let owner = player, !loadingFriends else { return }
+        loadingFriends = true
+        defer { loadingFriends = false }
+        do {
+            let local = GKLocalPlayer.local
+            let status = try await local.loadFriendsAuthorizationStatus()
+            guard player == owner else { return }
+            if status == .denied || status == .restricted {
+                friends = []
+                friendsNote = status == .denied
+                    ? "Allow friends list access in Game Center settings to find friends here."
+                    : "This account can\u{2019}t share its Game Center friends list."
+                return
+            }
+            let list = try await local.loadFriends()
+            guard owner == player else { return }
+            for friend in list { remember(friend) }
+            friends = list.map(Player.init).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            friendsNote = nil
+        } catch {
+            if owner == player { friendsNote = error.localizedDescription }
+        }
+    }
+
+    func remember(_ player: GKPlayer) {
+        if players[player.gamePlayerID] !== player { players[player.gamePlayerID] = player }
+    }
+
+    func photo(for id: String) async -> UIImage? {
+        if let image = photos.object(forKey: id as NSString) { return image }
+        guard let source = players[id], let image = try? await source.loadPhoto(for: .small),
+              players[id] === source else { return nil }
+        photos.setObject(image, forKey: id as NSString)
+        return image
+    }
+
+    nonisolated func player(_ player: GKPlayer, receivedTurnEventFor match: GKTurnBasedMatch, didBecomeActive: Bool) {
+        Task { @MainActor in
+            guard player.gamePlayerID == self.player?.id else { return }
+            self.onTurn?(match.matchID, didBecomeActive)
+        }
+    }
+
+    nonisolated func player(_ player: GKPlayer, matchEnded match: GKTurnBasedMatch) {
+        Task { @MainActor in
+            guard player.gamePlayerID == self.player?.id else { return }
+            self.onTurn?(match.matchID, false)
+        }
+    }
+
+    nonisolated func player(_ player: GKPlayer, didAccept invite: GKInvite) {
+        Task { @MainActor in
+            guard player.gamePlayerID == self.player?.id else { return }
+            self.remember(invite.sender)
+            self.onInvite?(invite)
+        }
+    }
+
+    nonisolated func player(_ player: GKPlayer, didRequestMatchWithRecipients recipients: [GKPlayer]) {
+        Task { @MainActor in self.challenge(recipients, mode: .live) }
+    }
+
+    nonisolated func player(_ player: GKPlayer, didRequestMatchWithOtherPlayers recipients: [GKPlayer]) {
+        Task { @MainActor in self.challenge(recipients, mode: .friend) }
+    }
+
+    private func challenge(_ recipients: [GKPlayer], mode: GameMode) {
+        guard available, recipients.count == 1, let friend = recipients.first else { return }
+        remember(friend)
+        onChallenge?(Player(friend), mode)
+    }
+}
+
+final class GameKitTurns: TurnTransport {
+    private let center: GameCenter
+    private let me: Player
+    private var matches: [String: GKTurnBasedMatch] = [:]
+
+    init(center: GameCenter, me: Player) {
+        self.center = center
+        self.me = me
+    }
+
+    private func authorize() throws {
+        guard center.available, center.player?.id == me.id, GKLocalPlayer.local.isAuthenticated,
+              GKLocalPlayer.local.gamePlayerID == me.id else { throw MatchError.unavailable }
+    }
+
+    func find(friend: Player?) async throws -> TurnSnapshot {
+        try authorize()
+        let request = GKMatchRequest()
+        request.minPlayers = 2
+        request.maxPlayers = 2
+        request.playerGroup = friend == nil ? 1 : 2
+        if let friend {
+            guard let player = center.players[friend.id] else { throw MatchError.unavailable }
+            request.recipients = [player]
+        }
+        let match = try await GKTurnBasedMatch.find(for: request)
+        return try await snapshot(match)
+    }
+
+    func ids() async throws -> [String] {
+        try authorize()
+        let matches = try await GKTurnBasedMatch.loadMatches()
+        return matches.map(\.matchID)
+    }
+
+    func fetch(_ id: String) async throws -> TurnSnapshot {
+        try authorize()
+        let match = try await GKTurnBasedMatch.load(withID: id)
+        return try await snapshot(match)
+    }
+
+    func accept(_ id: String) async throws -> TurnSnapshot {
+        try authorize()
+        guard let match = matches[id] else { throw MatchError.unavailable }
+        return try await snapshot(match.acceptInvite())
+    }
+
+    private func snapshot(_ match: GKTurnBasedMatch) async throws -> TurnSnapshot {
+        let data = try await match.loadMatchData()
+        try authorize()
+        guard match.participants.count == 2,
+              let local = match.participants.first(where: { $0.player?.gamePlayerID == me.id }),
+              let other = match.participants.first(where: { $0 !== local }) else { throw MatchError.invalid }
+        if let opponent = other.player { center.remember(opponent) }
+        matches[match.matchID] = match
+        return TurnSnapshot(id: match.matchID, opponent: other.player.map(Player.init),
+                            mine: match.currentParticipant?.player?.gamePlayerID == me.id,
+                            invited: local.status == .invited,
+                            declined: local.status == .declined || other.status == .declined,
+                            ended: match.status == .ended, limit: match.matchDataMaximumSize, data: data)
+    }
+
+    func write(_ action: TurnWrite, data: Data, snapshot: TurnSnapshot) async throws {
+        try authorize()
+        guard let match = matches[snapshot.id], data.count <= match.matchDataMaximumSize,
+              let local = match.participants.first(where: { $0.player?.gamePlayerID == me.id }),
+              let other = match.participants.first(where: { $0 !== local }) else { throw MatchError.unavailable }
+        switch action {
+        case .save:
+            try await match.saveCurrentTurn(withMatch: data)
+        case .pass:
+            try await match.endTurn(withNextParticipants: [other], turnTimeout: GKTurnTimeoutNone, match: data)
+        case .decline where local.status == .invited:
+            try await match.declineInvite()
+        case .decline, .end(nil):
+            local.matchOutcome = .quit
+            other.matchOutcome = .quit
+            try await match.endMatchInTurn(withMatch: data)
+        case .end(let outcome?):
+            local.matchOutcome = outcome == .win ? .won : outcome == .loss ? .lost : .tied
+            other.matchOutcome = outcome == .win ? .lost : outcome == .loss ? .won : .tied
+            try await match.endMatchInTurn(withMatch: data)
+        }
+    }
+}

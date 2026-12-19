@@ -22,6 +22,9 @@ struct ResultsView: View {
             let width = min(proxy.size.width, 500)
             VStack(spacing: compact ? 12 : 18) {
                 finalScore(compact: compact, width: width)
+                if plan.mode != .solo {
+                    Text(match.record.status).font(.arenaBold(17)).foregroundStyle(Ink.mint)
+                }
                 stats
                 VStack(spacing: 6) {
                     HStack {
@@ -138,6 +141,7 @@ struct ResultsView: View {
 
     private func actions(compact: Bool) -> some View {
         VStack(spacing: 12) {
+            if plan.mode == .solo {
             Button { gettingBoard = true } label: {
                 if gettingBoard {
                     ProgressView().tint(Ink.deep)
@@ -147,7 +151,9 @@ struct ResultsView: View {
             }
             .buttonStyle(KeyStyle(height: compact ? 54 : 62))
             .accessibilityIdentifier("newBoard")
+            }
             HStack(spacing: 10) {
+                if plan.mode == .solo {
                 Button {
                     arena.confirm(Setup(mode: .solo), config: plan.config, board: result.board, percentile: plan.percentile)
                 } label: {
@@ -156,6 +162,7 @@ struct ResultsView: View {
                         .padding(.horizontal, 8)
                 }
                 .accessibilityIdentifier("replay")
+                }
                 Button(action: arena.home) {
                     Label("Home", systemImage: "house.fill")
                         .font(.arenaBold(16))

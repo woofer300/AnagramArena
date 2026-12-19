@@ -38,9 +38,10 @@ final class Preferences {
 final class Arena {
     enum Screen {
         case menu, setup(Setup), playing(PlaySession), results(SavedMatch, Board)
+        case online, turn(String)
     }
 
-    enum Tab { case home, career }
+    enum Tab { case home, friends, career }
 
     var screen = Screen.menu
     var tab = Tab.home
@@ -52,12 +53,22 @@ final class Arena {
     var accents = 0
     let preferences = Preferences()
     private var unsaved: [String: SavedMatch] = [:]
+    let center = GameCenter()
+    var turns: Turns?
+    var activeMatches: [MatchRecord] = []
+    var finding = false
+    var syncing = false
+    var networkNote: String?
+    var pendingRoute: String?
+    var foreground = false
+    var badge: Int { activeMatches.count { $0.phase == .ready || $0.phase == .invited } }
 
     func launch() {
         guard store == nil else { return }
         do {
             store = try MatchStore(container: MatchStore.open(), scope: me.id)
             try store?.recoverUnfinished()
+            connect()
         } catch { report(error) }
     }
 
@@ -67,6 +78,11 @@ final class Arena {
     }
 
     func confirm(_ setup: Setup, config: GameConfig, board: Board, percentile: Double) {
+        guard foreground else { return }
+        if setup.mode.isAsync {
+            find(setup, config: config, board: board, percentile: percentile)
+            return
+        }
         guard setup.mode == .solo else { return }
         let plan = MatchPlan(mode: .solo, config: config, board: board, percentile: percentile)
         let match = SavedMatch(record: MatchRecord(plan: plan, me: me), detail: MatchDetail(solutions: board.solutions))
@@ -100,6 +116,7 @@ final class Arena {
             match.detail.localTape = log.data
             current = match
             try store.save(match)
+            if match.record.plan.mode.isAsync { submit(match.record.id) }
         } catch {
             unsaved[match.record.id] = match
             issue = "Couldn't save your round. Keep the app open and try again. \(error.localizedDescription)"
@@ -112,6 +129,7 @@ final class Arena {
             do {
                 try store.save(match)
                 unsaved[id] = nil
+                if match.record.plan.mode.isAsync { submit(id) }
             } catch { report(error) }
         }
     }
@@ -128,6 +146,8 @@ final class Arena {
     func home() {
         current = nil
         screen = .menu
+        accountChanged(center.player)
+        routeIfPossible()
     }
 
     func feedback(_ cue: SoundCue) {

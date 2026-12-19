@@ -13,6 +13,7 @@ struct ContentView: View {
     @State private var arena = Arena()
 
     var body: some View {
+        @Bindable var center = arena.center
         ZStack {
             ArenaBackdrop().zIndex(-1)
             switch arena.screen {
@@ -21,13 +22,22 @@ struct ContentView: View {
                     Tab("Home", systemImage: "house.fill", value: Arena.Tab.home) {
                         HomeView()
                     }
+                    .badge(arena.badge)
+                    Tab("Friends", systemImage: "person.2.fill", value: Arena.Tab.friends) {
+                        FriendsView()
+                    }
                     Tab("Career", systemImage: "chart.bar.fill", value: Arena.Tab.career) {
                         CareerView()
                     }
                 }
+                .id(arena.me.id)
                 .sensoryFeedback(.selection, trigger: arena.tab) { _, _ in arena.preferences.haptics }
             case .setup(let setup):
                 SetupView(setup: setup)
+            case .online:
+                OnlineView()
+            case .turn(let id):
+                TurnView(id: id)
             case .playing(let session):
                 PlayView(session: session)
                     .disabled(session.round.end != nil)
@@ -49,12 +59,19 @@ struct ContentView: View {
         .sensoryFeedback(.impact(weight: .light, intensity: 0.45), trigger: arena.taps)
         .sensoryFeedback(.impact(weight: .light, intensity: 0.9), trigger: arena.accents)
         .task { arena.launch() }
+        .sheet(item: $center.sheet) { sheet in sheet }
+        .onChange(of: arena.store?.revision, initial: true) { arena.reloadRows() }
         .task(id: arena.preferences.sound && phase != .background) {
             await GameAudio.shared.setActive(arena.preferences.sound && phase != .background)
         }
-        .onChange(of: phase) { _, phase in
+        .onChange(of: phase, initial: true) { _, phase in
+            arena.foreground = phase == .active
             if case .playing(let session) = arena.screen { session.handleScene(phase) }
-            if phase == .active { arena.retrySaves() }
+            if phase == .active {
+                arena.retrySaves()
+                arena.routeIfPossible()
+                Task { await arena.sync() }
+            }
         }
         .alert("Anagram Arena", isPresented: Binding(get: { arena.issue != nil }, set: { if !$0 { arena.issue = nil } })) {
             Button("OK") { arena.retrySaves() }

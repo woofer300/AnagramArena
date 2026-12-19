@@ -76,6 +76,8 @@ final class MatchStore {
         return try SavedMatch(record: row.read(), detail: PropertyListDecoder().decode(MatchDetail.self, from: data))
     }
 
+    func summary(_ id: String) throws -> MatchRecord? { try entry(id)?.read() }
+
     func records(active: Bool, opponent: String? = nil, offset: Int = 0, limit: Int = 0) throws -> [MatchRecord] {
         let owner = scope
         var query = FetchDescriptor<MatchEntry>(

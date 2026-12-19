@@ -179,6 +179,9 @@ nonisolated struct MatchRecord: Codable, Equatable, Identifiable, Sendable {
     let me: Player
     var opponent: Player?
     var phase: MatchPhase
+    var hostID: String?
+    var claimID: UUID?
+    var opponentPlayed: Bool?
     private(set) var started: Date?
     private(set) var local: Performance?
     private var remote: Performance?
@@ -194,6 +197,9 @@ nonisolated struct MatchRecord: Codable, Equatable, Identifiable, Sendable {
         return .resolve(local, rival)
     }
     var canReview: Bool { local != nil }
+    var canDecline: Bool {
+        plan.mode == .friend && hostID != me.id && (phase == .invited || phase == .ready) && claimID == nil
+    }
     var hasForfeit: Bool { local?.forfeited == true || rival?.forfeited == true }
     var archived: Bool { [.completed, .interrupted, .declined].contains(phase) }
 
@@ -226,6 +232,7 @@ nonisolated struct MatchRecord: Codable, Equatable, Identifiable, Sendable {
         guard local != nil, opponent != nil, plan.mode != .solo, phase != .declined,
               remote == nil || remote == other else { throw MatchError.invalid }
         remote = other
+        opponentPlayed = true
         completed = completed ?? date
         phase = .completed
     }
