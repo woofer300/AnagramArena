@@ -100,7 +100,7 @@ struct PlayTests {
         }
     }
 
-    @Test func nextWordClearsFeedbackWithoutRestartingTheFade() throws {
+    @Test func nextWordDoesNotChangeFeedbackTiming() throws {
         let now = ContinuousClock.now
         let session = PlaySession(board: board, seconds: nil, at: now)
         for i in 0..<3 { session.send(.tap(.bank(i)), at: now) }
@@ -113,7 +113,7 @@ struct PlayTests {
         let message = try #require(session.motion.messages.first)
         let time = now + .milliseconds(200)
         #expect(original.rise(at: time) < 1)
-        #expect(message.rise(at: time) == 1)
+        #expect(message.rise(at: time) == original.rise(at: time))
         #expect(message.progress(at: time) == original.progress(at: time))
     }
 
