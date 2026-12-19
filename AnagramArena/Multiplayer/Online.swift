@@ -2,6 +2,13 @@ import Foundation
 import GameKit
 
 extension Arena {
+    private var canOpenGameCenterRequest: Bool {
+        switch screen {
+        case .menu, .tutorial: true
+        default: false
+        }
+    }
+
     func connect() {
         center.onAccount = { [weak self] player in self?.accountChanged(player) }
         center.onTurn = { [weak self] id, opened in
@@ -10,11 +17,8 @@ extension Arena {
             self.submit(id)
         }
         center.onChallenge = { [weak self] friend, mode in
-            guard let self else { return }
-            switch self.screen {
-            case .menu, .tutorial: self.screen = .setup(Setup(mode: mode, opponent: friend))
-            default: break
-            }
+            guard let self, self.canOpenGameCenterRequest else { return }
+            self.screen = .setup(Setup(mode: mode, opponent: friend))
         }
         center.onInvite = { [weak self] invite in
             guard let self, invite.playerGroup == 3 else { return }
@@ -134,7 +138,7 @@ extension Arena {
     }
 
     func routeIfPossible() {
-        guard foreground, case .menu = screen else { return }
+        guard foreground, canOpenGameCenterRequest else { return }
         if let invite = center.pendingInvite {
             center.pendingInvite = nil
             openLive(Player(invite.sender), invitation: invite)
@@ -144,6 +148,8 @@ extension Arena {
               let record = try? store?.summary(route.id) else { return }
         pendingRoute = nil
         tab = .home
+        // Asynchronous result review expects to return to the menu that opened it.
+        if case .tutorial = screen { screen = .menu }
         open(record)
     }
 

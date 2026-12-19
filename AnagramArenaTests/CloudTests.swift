@@ -77,6 +77,51 @@ private struct Device {
 
 @MainActor
 struct CloudTests {
+    @Test func tutorialLeavesSavedGamesAndSharedPreferencesAlone() async throws {
+        let cloud = MemoryCloud()
+        let device = try await Device(cloud)
+        let game = try recordedMatch(mode: .solo)
+        let invite = testMatch(phase: .invited)
+        try device.store.save(game)
+        try device.store.save(invite)
+        let bookmarked = try device.store.toggleBookmark(game.record.id)
+        device.settings.solo = GameConfig(size: 8, seconds: 0, minimum: .elite)
+        device.settings.sound = false
+        try await device.transfer()
+        let revision = device.store.revision
+        let settings = device.settings.state
+
+        let arena = Arena(localDefaults: device.defaults)
+        arena.me = challenger
+        arena.store = device.store
+        arena.preferences = device.settings
+        arena.reloadRows()
+        let tutorial = try await Tutorial(feedback: arena.feedback)
+        for column in [1, 3, 5] { tutorial.send(.tap(.bank(column))) }
+        tutorial.send(.submit)
+        #expect(tutorial.session.round.score == 100 && arena.accents == 1)
+        arena.completeOnboarding()
+
+        #expect(arena.current == nil && arena.live == nil && arena.activeMatches == [invite.record])
+        #expect(try device.store.load(invite.record.id) == invite)
+        #expect(try device.store.pendingCloud().isEmpty && device.store.revision == revision)
+        #expect(device.settings.state == settings && !device.settings.needsUpload)
+        let career = try await device.store.career()
+        #expect(career.games == [bookmarked])
+        guard case .menu = Arena(localDefaults: device.defaults).screen else {
+            Issue.record("Local onboarding completion did not persist"); return
+        }
+
+        try await device.transfer()
+        let other = try await Device(cloud)
+        try await other.transfer()
+        #expect(try other.store.recent() == [bookmarked] && other.settings.state == settings)
+        #expect(try other.store.load(bookmarked.id)?.detail == game.detail)
+        guard case .tutorial(welcome: true) = Arena(localDefaults: other.defaults).screen else {
+            Issue.record("The archive suppressed onboarding on another device"); return
+        }
+    }
+
     @Test func offlineLostReplyAndPagedRestore() async throws {
         let cloud = MemoryCloud()
         let first = try await Device(cloud)

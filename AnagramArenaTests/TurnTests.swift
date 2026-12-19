@@ -259,6 +259,37 @@ struct TurnTests {
         #expect(try store.summary(id)?.started == nil && port.writes == [.save])
     }
 
+    @Test func authenticationKeepsTheLessonButOpeningANotificationShowsTheTurn() throws {
+        let defaults = try #require(UserDefaults(suiteName: "ArenaTests.\(UUID().uuidString)"))
+        let arena = Arena(localDefaults: defaults)
+        arena.store = try MatchStore(container: MatchStore.open(inMemory: true), scope: Player.guest.id)
+        arena.accountChanged(challenger)
+        guard case .tutorial(welcome: true) = arena.screen else {
+            Issue.record("Sign-in dismissed the welcome screen"); return
+        }
+        arena.screen = .tutorial(welcome: false)
+        arena.accountChanged(nil)
+        arena.accountChanged(challenger)
+        let store = try #require(arena.store)
+        let invitation = testMatch(phase: .invited)
+        try store.save(invitation)
+        arena.foreground = true
+        arena.routeIfPossible()
+        guard case .tutorial(welcome: false) = arena.screen else {
+            Issue.record("A passive refresh reset the lesson"); return
+        }
+        arena.pendingRoute = (challenger.id, invitation.record.id)
+        arena.routeIfPossible()
+        guard case .turn(let id) = arena.screen else {
+            Issue.record("First launch blocked the notification"); return
+        }
+        #expect(id == invitation.record.id && arena.pendingRoute == nil && arena.current == nil)
+        #expect(try store.load(id) == invitation)
+        guard case .tutorial(welcome: true) = Arena(localDefaults: defaults).screen else {
+            Issue.record("An incomplete tutorial was marked complete"); return
+        }
+    }
+
     @Test func separateChallengesAndPrivateWaitingResults() async throws {
         let arena = Arena()
         let store = try MatchStore(container: MatchStore.open(inMemory: true), scope: challenger.id)

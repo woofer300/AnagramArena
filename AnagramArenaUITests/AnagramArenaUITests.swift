@@ -118,6 +118,37 @@ final class AnagramArenaUITests: XCTestCase {
         XCTAssertTrue(buttons["solo"].waitForExistence(timeout: 8))
     }
 
+    func testTutorialHomeLeavesRecentGamesAlone() {
+        launch(["-letters", "8", "-seconds", "0", "-minimum", "99"])
+        let buttons = app.buttons
+        buttons["start"].tap()
+        buttons["finish"].tap()
+        XCTAssertTrue(buttons["home"].waitForExistence(timeout: 4))
+        buttons["home"].tap()
+        let rows = buttons.matching(identifier: "matchRow")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 4))
+        let previous = rows.allElementsBoundByIndex.map(\.label)
+
+        buttons["Settings"].tap()
+        buttons["howToPlay"].tap()
+        XCTAssertTrue(bank(4).waitForExistence(timeout: 4))
+        // Edit early, then find the longer word first.
+        bank(4).tap()
+        buttons["word.0"].tap()
+        bank(4).tap()
+        buttons["clear"].tap()
+        for word in [[1, 3, 5, 0], [1, 3, 5]] {
+            for column in word { bank(column).tap() }
+            buttons["submit"].tap()
+        }
+        buttons["shuffle"].tap()
+        buttons["finishTutorial"].tap()
+        XCTAssertTrue(buttons["tutorialHome"].waitForExistence(timeout: 4))
+        buttons["tutorialHome"].tap()
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 4))
+        XCTAssertEqual(rows.allElementsBoundByIndex.map(\.label), previous)
+    }
+
     func testPracticeAnswersAndReplay() {
         launch(["-letters", "8", "-seconds", "0", "-minimum", "99"])
         let buttons = app.buttons
