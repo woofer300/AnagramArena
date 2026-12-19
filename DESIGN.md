@@ -17,7 +17,7 @@ colors, drawing a second kind of key or adding a separate animation system.
 | <img src="docs/design/setup.png" width="172" alt="Seven letters, 60 seconds and Exceptional+ selected"> | <img src="docs/design/play-timed.png" width="172" alt="Seven bank tiles and disabled Submit"> | <img src="docs/design/results.png" width="172" alt="Final score, progress bars, scored word and replay actions"> | <img src="docs/design/answers.png" width="172" alt="Missed filter selected with solutions grouped by length"> |
 
 - First launch: [Welcome](docs/design/welcome.png), [first word](docs/design/tutorial.png), [scoring jump](docs/design/tutorial-score.png), [returning a tile](docs/design/tutorial-edit.png) and [board quality and solo start](docs/design/tutorial-complete.png).
-- Setup: [Elite with sound and haptics off](docs/design/home-maximum.png), [Custom time](docs/design/custom-time.png), [How to play](docs/design/how-to-play.png).
+- Setup: [Elite with sound and haptics off](docs/design/home-maximum.png), [Custom time](docs/design/custom-time.png).
 - Play: [Eight-letter practice with three tiles selected](docs/design/play-practice.png), [successful submission during score count-up](docs/design/play-feedback.png), [automatic submission at zero](docs/design/play-time-up.png).
 - Asynchronous play: [turn preview](docs/design/turn-preview.png), [turn claimed on another device](docs/design/reserved-turn.png) and [waiting for a result](docs/design/waiting-results.png).
 - Live play: [friend setup](docs/design/live-setup.png), [countdown](docs/design/live-countdown.png) and [compact live HUD](docs/design/live-play.png). Setup and play intentionally use a long nickname.
@@ -67,7 +67,7 @@ particular device, width or size class.
 
 | SwiftUI style | Use |
 | --- | --- |
-| `.arena(size)` | Fixed-size Avenir Next Demi Bold. Guide copy 17 with 3 line spacing, field units 16, empty-state help 15, answer status 14. |
+| `.arena(size)` | Fixed-size Avenir Next Demi Bold. Field units 16, empty-state help 15, answer status 14. |
 | `.arenaBold(size)` | Fixed-size Avenir Next Bold. Sheet titles 26 (Custom time 23), list title 22, word count 20, feedback 19, words 18 with 0.8 tracking, setup labels 17, filters 15. |
 | `.numerals(size, weight:)` | Rounded system face with monospaced digits, bold by default. Clock 32, time choices and threshold 18, row points 17, percentages 16. Use heavy for letter count choices (24) and scores. |
 | `ArenaCaption` | Lime uppercase 14 bold, tracking 2. Mirrored pairs of 24 and 16 pt strokes flank Score and Final score. |
@@ -102,18 +102,17 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 - Welcome pairs the wordmark and track lines with four real tile faces. Show CAST, CATS and ACTS once, fading only the changing letters. Keep them still with Reduce Motion. Use one lime Learn to play key and a mint Skip tutorial action.
 - Reuse Play's stationary controls and both tile rows. Pair the infinity symbol and Tutorial with Skip in the top bar. Five short strokes mark progress above a mint prompt. Reserve `min(120, 0.11 * H)` for floating submissions and let the tutorial score shrink on short screens. A mint outline follows the next suggested tile or control, with a small pointer below bank tiles. These are nonblocking hints, not hit targets.
 - Once the player has practiced all five skills, change Skip to Finish and leave the board playable. The completion screen pairs a short tutorial total with flat board-quality rows. Emphasize the standard preset in lime, preview the next board without revealing its letters and keep Start solo game and Home together.
-- Settings > How to Play reopens the interactive lesson. The question marks on Home and setup still open the short scoring reference.
+- Settings > [How to Play](docs/design/how-to-play.png) reopens the interactive lesson directly.
 
 ### [Home](AnagramArena/HomeView.swift), [setup](AnagramArena/SetupView.swift) and sheets
 
-- [Home](docs/design/home.png) pairs Help and Settings above the wordmark and stacks lime online, ivory friend and dark solo keys in that order. Use the native Home / Friends / Career tab bar outside setup, play and results. Reuse flat match rows and monospaced scores, separated by fine dividers. Use Game Center photos when available, neutral SF Symbols otherwise. Settings shares the sheet treatments.
+- [Home](docs/design/home.png) places Settings at top right and the signed-in player's profile at top left. Below the wordmark, stack lime online, ivory friend and dark solo keys in that order. Use the native Home / Friends / Career tab bar outside setup, play and results. Reuse flat match rows and monospaced scores, separated by fine dividers. Use Game Center photos when available, neutral SF Symbols otherwise. Settings shares the sheet treatments.
 - Include seconds on active rows and in the turn preview to distinguish similar challenges. Keep Back fixed above a centered preview that scrolls if necessary. Never truncate the one-attempt and forfeit warning. A turn claimed elsewhere offers Refresh match, not Start or Decline.
 - Keep iCloud availability secondary in Settings: neutral status copy, one compact refresh key, a progress indicator only while syncing. Offline practice needs no dismissal or sign-in.
-- In setup, Back and Help sit at top left; sound and haptics sit at top right. Center the wordmark at 60% / 48% of W with the mode just below. For friend matches give the nickname its own mint line below the mode.
+- In setup, Back sits at top left; sound and haptics sit at top right. Center the wordmark at 60% / 48% of W with the mode just below. For friend matches give the nickname its own mint line below the mode.
 - Stack Letters, Time limit and Board quality with 20 / 12 pt gaps. Options are 55 / 49 high with 9 pt gaps for letters and 7 for times. The solo infinity choice changes the title to Untimed practice. Custom changes from mint to lime and shows the selected seconds when active.
 - Reserve a 23 pt line above the 68 / 60 pt Start key. Show a spinner and disable Start during preparation, then show a lime trophy and the rounded maximum, never the letters. A load error replaces Start with Try again.
 - Custom time uses a surface sheet with a 268 pt detent, drag handle, 24 pt side insets and 18 pt gaps. Focus the number pad in a deep, radius-14 field. Set time stays disabled until the entry is a positive whole number. The setup behind it stays still.
-- How to play uses a surface sheet with 24 pt padding, a fixed heading and scrolling copy. The points table sits on a deep inset with radius 16. Both sheets use an `IconKey` close control at top right.
 
 ### [Play](AnagramArena/Play/PlayView.swift) and [tile board](AnagramArena/Play/TileBoard.swift)
 
@@ -207,7 +206,8 @@ not randomized letters or a particular frame of a score animation.
 Use the PNG attachments from [AnagramArenaUITests](AnagramArenaUITests/AnagramArenaUITests.swift):
 `testTutorialToStandardSolo()` for first launch through the board-quality preview,
 `testSettingsAndOfflineAccess()` for Settings,
-`testPreferencesAndBoardConstraints()` for setup settings and help, `testCustomTimedRound()`
+`testSkipAndReplayTutorialFromSettings()` for Home and How to Play,
+`testPreferencesAndBoardConstraints()` for setup settings, `testCustomTimedRound()`
 for custom time, timed play and expiry, and `testPracticeAnswersAndReplay()` for selection,
 feedback, Answers and scored results. Capture default setup after the trophy
 appears. For an empty result, finish a round without scoring. Keep the full

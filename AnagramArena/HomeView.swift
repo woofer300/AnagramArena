@@ -43,7 +43,6 @@ struct EmptyMessage: View {
 struct HomeView: View {
     @Environment(Arena.self) private var arena
     @State private var settings = false
-    @State private var guide = false
 
     var body: some View {
         GeometryReader { geometry in
@@ -52,8 +51,6 @@ struct HomeView: View {
             ScrollView {
                 VStack(spacing: compact ? 16 : 24) {
                     HStack {
-                        IconKey(symbol: "questionmark", label: "How to play") { guide = true }
-                        Spacer()
                         if let player = arena.center.player {
                             Button { arena.center.profile() } label: {
                                 HStack {
@@ -61,8 +58,8 @@ struct HomeView: View {
                                     Text(player.name).font(.arenaBold(16)).lineLimit(1)
                                 }
                             }.buttonStyle(.plain)
-                            Spacer()
                         }
+                        Spacer()
                         IconKey(symbol: "gearshape.fill", label: "Settings") { settings = true }
                     }
                     Wordmark(width: width * (compact ? 0.58 : 0.68))
@@ -130,7 +127,6 @@ struct HomeView: View {
         }
         .background { ArenaBackdrop() }
         .sheet(isPresented: $settings) { SettingsView() }
-        .sheet(isPresented: $guide) { PlayGuide() }
     }
 
     @ViewBuilder private func active(_ title: String, phases: [MatchPhase]) -> some View {

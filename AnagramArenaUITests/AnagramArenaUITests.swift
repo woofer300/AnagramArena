@@ -48,6 +48,8 @@ final class AnagramArenaUITests: XCTestCase {
         app.launchArguments = []
         app.launch()
         XCTAssertTrue(buttons["Settings"].waitForExistence(timeout: 8))
+        XCTAssertFalse(buttons["How to play"].exists)
+        snapshot("Home after skip")
         buttons["Settings"].tap()
         buttons["howToPlay"].tap()
         XCTAssertTrue(bank(1).waitForExistence(timeout: 4))
@@ -58,6 +60,7 @@ final class AnagramArenaUITests: XCTestCase {
         app.activate()
         XCTAssertTrue(buttons["word.0"].waitForExistence(timeout: 4))
         XCTAssertFalse(app.staticTexts["finalScore"].exists)
+        snapshot("How to play")
         buttons["skipTutorial"].tap()
         XCTAssertTrue(buttons["solo"].waitForExistence(timeout: 4))
         buttons["Settings"].tap()
@@ -305,10 +308,7 @@ final class AnagramArenaUITests: XCTestCase {
         buttons["quality.97"].tap()
         XCTAssertTrue(preview.waitForExistence(timeout: 4))
         snapshot("Default setup")
-        buttons["How to play"].tap()
-        XCTAssertTrue(buttons["Done"].waitForExistence(timeout: 3))
-        snapshot("How to play")
-        buttons["Done"].tap()
+        XCTAssertFalse(buttons["How to play"].exists)
     }
 
     func testBackgroundEndsPractice() { backgroundEndsRoundOnReturn(seconds: 0) }

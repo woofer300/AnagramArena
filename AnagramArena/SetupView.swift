@@ -16,7 +16,6 @@ struct SetupView: View {
 
     @State private var prepared: (request: BoardRequest, board: Board, percentile: Double)?
     @State private var failed = false
-    @State private var showGuide = false
     @State private var showCustomTime = false
 
     private let presets = [30, 60, 90, 120]
@@ -36,7 +35,6 @@ struct SetupView: View {
             VStack(spacing: 0) {
                 HStack {
                     IconKey(symbol: "chevron.left", label: "Back", action: arena.home)
-                    IconKey(symbol: "questionmark", label: "How to play") { showGuide = true }
                     Spacer()
                     IconKey(symbol: sound ? "speaker.wave.2.fill" : "speaker.slash.fill",
                             label: "Sound", active: sound) { arena.preferences.sound.toggle() }
@@ -87,7 +85,6 @@ struct SetupView: View {
                 .presentationDetents([.height(268)])
                 .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $showGuide) { PlayGuide() }
     }
 
     private func letterOptions(height: CGFloat) -> some View {
@@ -281,47 +278,5 @@ struct TimeEditor: View {
         guard let value = Self.parse(input) else { return }
         seconds = value
         dismiss()
-    }
-}
-
-struct PlayGuide: View {
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(spacing: 16) {
-            HStack {
-                Text("How to play").font(.arenaBold(26))
-                Spacer()
-                IconKey(symbol: "xmark", label: "Done") { dismiss() }
-            }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Text("Tap three or more tiles, then Submit. Tap a selected tile to put it back.")
-                    Text("Shuffle clears your word and mixes the tiles. Only new words score. No penalties.")
-                    Text("Points per word").font(.arenaBold(20))
-                    VStack(spacing: 10) {
-                        ForEach(3...8, id: \.self) { length in
-                            HStack {
-                                Text("\(length) letters")
-                                Spacer()
-                                Text(Scoring.points(for: length).formatted())
-                                    .font(.numerals(18)).foregroundStyle(Ink.lime)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 14)
-                    .background { RoundedRectangle(cornerRadius: 16).fill(Ink.deep.opacity(0.6)) }
-                    Text("The maximum counts every possible word. Top 3% picks from the highest-scoring 3% of boards with that many letters.")
-                    Text("The clock starts right away. At zero, your selected letters are submitted. Choose \u{221e} for untimed practice.")
-                    Text("Leaving the app ends the round without submitting. Return to see your results.")
-                }
-                .font(.arena(17))
-                .lineSpacing(3)
-            }
-        }
-        .padding(24)
-        .foregroundStyle(Ink.ivory)
-        .presentationBackground(Ink.surface)
     }
 }
