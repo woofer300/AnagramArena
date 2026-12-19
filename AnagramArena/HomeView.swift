@@ -44,7 +44,6 @@ struct HomeView: View {
     @Environment(Arena.self) private var arena
     @State private var settings = false
     @State private var guide = false
-    @State private var recent: [MatchRecord] = []
 
     var body: some View {
         GeometryReader { geometry in
@@ -98,7 +97,10 @@ struct HomeView: View {
                     active("Pending Challenges", phases: [.invited, .sending])
                     active("Waiting for Opponent", phases: [.waiting, .submitting])
                     active("On Another Device", phases: [.claimedElsewhere])
-                    if !recent.isEmpty {
+                    if let store = arena.store, store.activeRows.needsRetry || store.recentRows.needsRetry {
+                        Button("Retry loading games") { arena.reloadRows() }.font(.arena(15))
+                    }
+                    if let recent = arena.store?.recentRows.value, !recent.isEmpty {
                         VStack(spacing: 2) {
                             HStack {
                                 Text("Recent games").font(.arenaBold(22))
@@ -121,15 +123,12 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
             }
             .refreshable {
+                arena.reloadRows()
                 arena.cloud.request(arena)
                 await arena.sync()
             }
         }
         .background { ArenaBackdrop() }
-        .task(id: arena.store?.revision) {
-            do { recent = try arena.store?.recent() ?? [] }
-            catch { arena.report(error) }
-        }
         .sheet(isPresented: $settings) { SettingsView() }
         .sheet(isPresented: $guide) { PlayGuide() }
     }

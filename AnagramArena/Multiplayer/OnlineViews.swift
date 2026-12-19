@@ -4,13 +4,13 @@ struct Avatar: View {
     @Environment(Arena.self) private var arena
     let player: Player?
     var size: CGFloat = 44
-    @State private var photo: UIImage?
+    @State private var photo: (id: String, image: UIImage)?
 
     var body: some View {
         ZStack {
             Circle().fill(Ink.surface)
-            if let photo {
-                Image(uiImage: photo).resizable().scaledToFill()
+            if let player, let image = photo?.id == player.id ? photo?.image : arena.center.cachedPhoto(for: player.id) {
+                Image(uiImage: image).resizable().scaledToFill()
             } else {
                 Image(systemName: player == nil ? "person.badge.clock.fill" : "person.fill")
                     .font(.system(size: size * 0.44)).foregroundStyle(Ink.secondary)
@@ -20,9 +20,8 @@ struct Avatar: View {
         .clipShape(.circle)
         .accessibilityHidden(true)
         .task(id: player.map { "\($0.id)-\(arena.center.players[$0.id] != nil)" }) {
-            photo = nil
             if let player, let image = await arena.center.photo(for: player.id), !Task.isCancelled {
-                photo = image
+                photo = (player.id, image)
             }
         }
     }
@@ -74,33 +73,14 @@ struct FriendsView: View {
                             .font(.arena(17))
                     }
                     .padding(14).background(Ink.deep.opacity(0.65), in: .rect(cornerRadius: 14))
-                    let list = center.friends.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
-                    if center.loadingFriends {
+                    switch center.friends {
+                    case .unloaded:
                         ProgressView("Finding friends").padding()
-                    } else if let note = center.friendsNote {
+                    case .failed(let note):
                         EmptyMessage(symbol: "person.2.slash", title: "Friends unavailable", detail: note)
                         Button("Try again") { Task { await center.loadFriends() } }.font(.arenaBold(18))
-                    } else if list.isEmpty {
-                        EmptyMessage(symbol: "person.2", title: query.isEmpty ? "No friends available" : "No matches",
-                                     detail: query.isEmpty ? "Add Game Center friends who also share their friends list with Anagram Arena." : "Try another nickname.")
-                    }
-                    ForEach(list) { player in
-                        HStack {
-                            Button { arena.friendProfile = player } label: {
-                                HStack(spacing: 12) {
-                                    Avatar(player: player)
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(player.name).font(.arenaBold(18)).lineLimit(1)
-                                        Text("Head-to-head").font(.arena(14)).foregroundStyle(Ink.secondary)
-                                    }
-                                    Spacer()
-                                }.contentShape(.rect)
-                            }.buttonStyle(.plain)
-                            Button("Challenge") { selected = player }.foregroundStyle(Ink.mint).font(.arenaBold(16))
-                        }
-                        .padding(.vertical, 4)
-                        .padding(.bottom, 10)
-                        .overlay(alignment: .bottom) { ArenaRule() }
+                    case .loaded(let friends):
+                        friendRows(friends)
                     }
                 } else {
                     AccountAccess()
@@ -111,12 +91,38 @@ struct FriendsView: View {
         .background { ArenaBackdrop() }
         .scrollDismissesKeyboard(.immediately)
         .refreshable { await arena.center.loadFriends() }
-        .task(id: arena.center.player?.id) { if arena.center.available { await arena.center.loadFriends() } }
+        .task(id: center.available ? center.player?.id : nil) { await center.loadFriends() }
         .confirmationDialog(selected?.name ?? "Challenge", isPresented: Binding(
             get: { selected != nil }, set: { if !$0 { selected = nil } }), titleVisibility: .visible, presenting: selected
         ) { friend in
             Button("Asynchronous challenge") { arena.screen = .setup(Setup(mode: .friend, opponent: friend)) }
             Button("Live match") { arena.screen = .setup(Setup(mode: .live, opponent: friend)) }
+        }
+    }
+
+    @ViewBuilder private func friendRows(_ friends: [Player]) -> some View {
+        let list = friends.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+        if list.isEmpty {
+            EmptyMessage(symbol: "person.2", title: query.isEmpty ? "No friends available" : "No matches",
+                         detail: query.isEmpty ? "Add Game Center friends who also share their friends list with Anagram Arena." : "Try another nickname.")
+        }
+        ForEach(list) { player in
+            HStack {
+                Button { arena.friendProfile = player } label: {
+                    HStack(spacing: 12) {
+                        Avatar(player: player)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(player.name).font(.arenaBold(18)).lineLimit(1)
+                            Text("Head-to-head").font(.arena(14)).foregroundStyle(Ink.secondary)
+                        }
+                        Spacer()
+                    }.contentShape(.rect)
+                }.buttonStyle(.plain)
+                Button("Challenge") { selected = player }.foregroundStyle(Ink.mint).font(.arenaBold(16))
+            }
+            .padding(.vertical, 4)
+            .padding(.bottom, 10)
+            .overlay(alignment: .bottom) { ArenaRule() }
         }
     }
 }

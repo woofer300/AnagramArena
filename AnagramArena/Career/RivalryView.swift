@@ -40,6 +40,7 @@ struct RivalryView: View {
         .padding(.horizontal, 20).padding(.top, 8).frame(maxWidth: 520)
         .frame(maxWidth: .infinity)
         .background { ArenaBackdrop() }
+        .id(friend.id)
     }
 
     private func identity(_ player: Player) -> some View {

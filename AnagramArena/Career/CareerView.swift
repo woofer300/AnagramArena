@@ -7,7 +7,6 @@ enum CareerPage: String, CaseIterable {
 struct CareerView: View {
     @Environment(Arena.self) private var arena
     @State private var position = ScrollPosition(edge: .top)
-    @State private var performance: (request: PerformanceRequest, report: PerformanceReport)?
 
     private struct PerformanceRequest: Equatable {
         let revision: Int
@@ -15,8 +14,9 @@ struct CareerView: View {
     }
 
     private var performanceRequest: PerformanceRequest? {
-        guard let store = arena.store, store.cachedCareer?.games.isEmpty == false else { return nil }
-        return PerformanceRequest(revision: store.revision, filter: arena.performanceFilter)
+        guard let snapshot = arena.store?.careerSnapshot(opponent: nil),
+              let revision = snapshot.revision, snapshot.value?.games.isEmpty == false else { return nil }
+        return PerformanceRequest(revision: revision, filter: arena.performanceFilter)
     }
 
     var body: some View {
@@ -40,7 +40,7 @@ struct CareerView: View {
                         } else if arena.careerPage == .overview {
                             OverviewView(data: data)
                         } else {
-                            let report = performance?.request.filter == arena.performanceFilter ? performance?.report : nil
+                            let report = arena.store?.report(for: arena.performanceFilter)
                             PerformanceView(report: report, filter: $arena.performanceFilter)
                         }
                     }
@@ -54,15 +54,8 @@ struct CareerView: View {
         .frame(maxWidth: .infinity)
         .background { ArenaBackdrop() }
         .task(id: request) {
-            guard let request, request != performance?.request, let data = arena.store?.cachedCareer else { return }
-            let result = await Self.compute(data, filter: request.filter)
-            if !Task.isCancelled, request == performanceRequest { performance = (request, result) }
+            if let request { await arena.store?.refreshPerformance(filter: request.filter) }
         }
-    }
-
-    @concurrent
-    private nonisolated static func compute(_ data: CareerData, filter: MatchFilter) async -> PerformanceReport {
-        data.performance(filter: filter)
     }
 }
 
@@ -87,39 +80,25 @@ struct CareerLoader<Content: View>: View {
     @Environment(Arena.self) private var arena
     var opponentID: String?
     @ViewBuilder let content: (CareerData) -> Content
-    @State private var snapshot: (revision: Int, data: CareerData)?
-    @State private var failed = false
-
-    private var data: CareerData? {
-        if opponentID == nil, let cached = arena.store?.cachedCareer { return cached }
-        return snapshot?.data
-    }
 
     var body: some View {
+        let store = arena.store
+        let snapshot = store?.careerSnapshot(opponent: opponentID)
         Group {
-            if failed {
-                Button("Retry loading statistics") { Task { await load() } }.padding()
-            } else if let data {
+            if let data = snapshot?.value {
                 content(data)
+            } else if snapshot?.failed == true || store == nil {
+                Button("Retry loading statistics") { Task { await load() } }.padding()
             } else {
                 CareerProgress(label: "Reading games").padding(32)
             }
         }
-        .task(id: arena.store?.revision) { await load() }
+        .task(id: store?.resultsRevision) { await load() }
     }
 
     private func load() async {
-        guard let store = arena.store, snapshot?.revision != store.revision else { return }
-        let revision = store.revision
-        failed = false
-        do {
-            let loaded = try await store.career(opponent: opponentID)
-            if !Task.isCancelled, arena.store === store, store.revision == revision {
-                snapshot = (revision, loaded)
-            }
-        } catch {
-            if !Task.isCancelled, arena.store === store, store.revision == revision { failed = true }
-        }
+        guard let store = arena.store else { arena.launch(); return }
+        _ = try? await store.career(opponent: opponentID)
     }
 }
 

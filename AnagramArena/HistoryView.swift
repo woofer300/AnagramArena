@@ -38,12 +38,23 @@ struct HistoryView: View {
     @Binding var filter: MatchFilter
     var friend: Player?
     @State private var showFilter = false
-    @State private var records: [MatchRecord] = []
-    @State private var offset = 0
-    @State private var more = true
-    @State private var failed = false
+    @State private var retry = 0
+
+    private struct Request: Equatable {
+        let filter: MatchFilter
+        let revision: Int?
+        let retry: Int
+    }
 
     var body: some View {
+        let store = arena.store
+        let pages = friend == nil ? store?.history : store?.sharedHistory
+        let query = friend.map { MatchFilter(bookmarked: filter.bookmarked, opponentID: $0.id) } ?? filter
+        let request = Request(filter: query, revision: store?.resultsRevision, retry: retry)
+        let result = pages?.result(for: query)
+        let retryPage = result?.failed == true && result?.revision == request.revision
+        let empty = store?.historyIsEmpty == true
+        let records = empty ? [] : result?.value?.records ?? []
         LazyVStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(friend == nil ? "Game history" : "Shared history").font(.arenaBold(21))
@@ -70,11 +81,14 @@ struct HistoryView: View {
             ForEach(records) { record in
                 MatchRow(record: record, showBookmark: true)
             }
-            if more && arena.store?.cachedCareer?.games.isEmpty != true {
+            if !empty, store == nil || result?.needsRetry == true || retryPage {
+                Button("Retry loading history") { retry += 1 }.padding(.vertical)
+            } else if !empty, result?.value == nil {
                 CareerProgress().frame(maxWidth: .infinity).padding()
-                    .task(id: offset) { await nextPage() }
-            } else if failed {
-                Button("Retry loading history") { reset() }.padding(.vertical)
+            } else if !empty, let store, result?.revision == store.resultsRevision,
+                      let offset = result?.value?.nextOffset {
+                CareerProgress().frame(maxWidth: .infinity).padding()
+                    .task(id: offset) { await pages?.load(from: store, filter: query, next: true) }
             } else if records.isEmpty {
                 if filter != MatchFilter() {
                     EmptyMessage(symbol: "magnifyingglass", title: "No matching games",
@@ -84,30 +98,11 @@ struct HistoryView: View {
                 }
             }
         }
-        .onChange(of: arena.store?.revision) { reset() }
-        .onChange(of: filter) { reset() }
-        .sheet(isPresented: $showFilter) { FilterSheet(filter: $filter, performance: false) }
-    }
-
-    private func reset() {
-        records = []
-        offset = 0
-        more = true
-        failed = false
-    }
-
-    private func nextPage() async {
-        guard let store = arena.store else { return }
-        do {
-            let batch = try store.records(active: false, opponent: friend?.id ?? filter.opponentID,
-                                          offset: offset, limit: 40)
-            records += batch.filter { $0.canReview && filter.includes($0) }
-            more = batch.count == 40
-            offset += batch.count
-        } catch {
-            more = false
-            failed = true
+        .task(id: request) {
+            guard let store else { arena.launch(); return }
+            await pages?.load(from: store, filter: query, next: retryPage)
         }
+        .sheet(isPresented: $showFilter) { FilterSheet(filter: $filter, performance: false) }
     }
 }
 
@@ -144,13 +139,14 @@ struct FilterSheet: View {
     @Environment(Arena.self) private var arena
     @Binding var filter: MatchFilter
     let performance: Bool
-    @State private var players: [String: String] = [:]
-    @State private var durations = [0, 30, 60, 90, 120]
     @State private var start = Calendar.current.date(byAdding: .day, value: -29, to: .now) ?? .now
     @State private var end = Date.now
     @State private var customDates = false
 
     var body: some View {
+        let options = arena.store?.options
+        let players = options?.value?.players ?? [:]
+        let durations = (options?.value?.durations ?? []).union([0, 30, 60, 90, 120]).sorted()
         VStack(spacing: 14) {
             HStack {
                 Text("Filters").font(.arenaBold(26))
@@ -159,6 +155,9 @@ struct FilterSheet: View {
             }
             ScrollView {
                 VStack(spacing: 8) {
+                    if options?.needsRetry == true {
+                        Button("Retry loading filters") { Task { await arena.store?.refreshOptions() } }
+                    }
                     if performance {
                         FilterChoice(title: "Players", choices: MatchFilter.Kind.allCases, value: $filter.kind) { $0.rawValue }
                         FilterChoice(title: "Play style", choices: MatchFilter.Delivery.allCases, value: $filter.delivery) { $0.rawValue }
@@ -204,20 +203,14 @@ struct FilterSheet: View {
         .onChange(of: customDates) { applyDates() }
         .onChange(of: start) { applyDates() }
         .onChange(of: end) { applyDates() }
-        .task {
+        .onAppear {
             if let interval = filter.interval {
                 start = interval.start
                 end = interval.end.addingTimeInterval(-1)
                 customDates = true
             }
-            do {
-                guard let store = arena.store else { return }
-                let options = try await MatchStore.filterOptions(container: store.container, scope: store.scope)
-                guard arena.store === store, !Task.isCancelled else { return }
-                players = options.players
-                durations = options.durations.union(durations).sorted()
-            } catch { arena.report(error) }
         }
+        .task(id: arena.store?.resultsRevision) { await arena.store?.refreshOptions() }
     }
 
     private func applyDates() {

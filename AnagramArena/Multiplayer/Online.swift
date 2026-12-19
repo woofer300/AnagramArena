@@ -45,7 +45,6 @@ extension Arena {
             friendProfile = nil
             historyFilter = MatchFilter()
             performanceFilter = MatchFilter()
-            activeMatches = []
             finding = false
             syncing = false
             networkNote = nil
@@ -72,8 +71,7 @@ extension Arena {
     }
 
     func reloadRows() {
-        do { activeMatches = try store?.records(active: true) ?? [] }
-        catch { report(error) }
+        store?.reloadRows()
     }
 
     func sync(_ id: String? = nil) async {

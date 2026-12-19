@@ -160,7 +160,10 @@ moving artwork is hidden from hit testing and accessibility.
 
 Use the native segmented picker under the Career title. Return to the top
 when switching sections. Show cached content or a known empty state immediately,
-without flashing a spinner. Reserve progress indicators for waits over 250 ms.
+without flashing a spinner. Reserve Career progress indicators for waits over 250 ms.
+Keep Home rows, friend photos and search results in place during refresh. Show
+Finding friends only before the first result, never in place of No friends
+available, No matches or a populated list.
 
 Group related measurements with flat rows, thin tracks and disclosure groups,
 not a card per value. The lifetime points figure uses the score motif. W/L/T indicators

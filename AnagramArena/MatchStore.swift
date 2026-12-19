@@ -40,13 +40,40 @@ final class MatchPayload {
     }
 }
 
+// A revision determines whether to read again, not whether to display the
+// last result. An empty collection is a successful result, unlike nil.
+struct ReadSnapshot<Value> {
+    var value: Value?
+    var revision: Int?
+    var failed = false
+    var needsRetry: Bool { failed && value == nil }
+
+    mutating func refresh(at revision: Int, read: () throws -> Value) {
+        guard self.revision != revision else { return }
+        do { self = ReadSnapshot(value: try read(), revision: revision) }
+        catch { failed = true }
+    }
+}
+
 @Observable
 final class MatchStore {
     let container: ModelContainer
     let scope: String
     private let context: ModelContext
     private(set) var revision = 0
-    private(set) var cachedCareer: CareerData?
+    private(set) var resultsRevision = 0
+    private(set) var activeRows = ReadSnapshot<[MatchRecord]>()
+    private(set) var recentRows = ReadSnapshot<[MatchRecord]>()
+    private var overview = ReadSnapshot<CareerData>()
+    private var rivalries: [String: ReadSnapshot<CareerData>] = [:]
+    private var performance = ReadSnapshot<PerformanceReport>()
+    private var performanceFilter = MatchFilter()
+    typealias FilterOptions = (players: [String: String], durations: Set<Int>)
+    private(set) var options = ReadSnapshot<FilterOptions>()
+    let history = HistoryPages()
+    let sharedHistory = HistoryPages()
+
+    var cachedCareer: CareerData? { overview.revision == resultsRevision ? overview.value : nil }
 
     static func open(inMemory: Bool = false) throws -> ModelContainer {
         let schema = Schema([MatchEntry.self, MatchPayload.self])
@@ -64,7 +91,7 @@ final class MatchStore {
         var query = FetchDescriptor<MatchEntry>(predicate: #Predicate { $0.scope == scope })
         query.fetchLimit = 1
         if (try? context.fetchIdentifiers(query).isEmpty) == true {
-            cachedCareer = CareerData([])
+            overview = ReadSnapshot(value: CareerData([]), revision: resultsRevision)
         }
     }
 
@@ -87,7 +114,11 @@ final class MatchStore {
     func summary(_ id: String) throws -> MatchRecord? { try entry(id)?.read() }
 
     func records(active: Bool, opponent: String? = nil, offset: Int = 0, limit: Int = 0) throws -> [MatchRecord] {
-        let owner = scope
+        try Self.records(in: context, owner: scope, active: active, opponent: opponent, offset: offset, limit: limit)
+    }
+
+    nonisolated static func records(in context: ModelContext, owner: String, active: Bool, opponent: String?,
+                                    offset: Int, limit: Int) throws -> [MatchRecord] {
         var query = FetchDescriptor<MatchEntry>(
             predicate: #Predicate { $0.scope == owner && $0.active == active
                 && (opponent == nil || $0.opponent == opponent) },
@@ -110,12 +141,80 @@ final class MatchStore {
         return Array(games.prefix(limit))
     }
 
+    func reloadRows() {
+        activeRows.refresh(at: revision) { try records(active: true) }
+        recentRows.refresh(at: resultsRevision) { try recent() }
+        // A profile containing only invitations also has no career totals.
+        if overview.value == nil, historyIsEmpty, activeRows.revision == revision,
+           activeRows.value?.contains(where: \.canReview) == false {
+            overview = ReadSnapshot(value: CareerData([]), revision: resultsRevision)
+        }
+    }
+
+    var historyIsEmpty: Bool {
+        cachedCareer?.games.isEmpty == true ||
+            (recentRows.revision == resultsRevision && recentRows.value?.isEmpty == true)
+    }
+
+    func careerSnapshot(opponent: String?) -> ReadSnapshot<CareerData> {
+        guard let opponent, cachedCareer?.games.isEmpty != true else { return overview }
+        return rivalries[opponent] ?? ReadSnapshot()
+    }
+
     func career(opponent: String? = nil) async throws -> CareerData {
-        if let cachedCareer, opponent == nil || cachedCareer.games.isEmpty { return cachedCareer }
-        let requestedRevision = revision
-        let data = try await Self.readCareer(container: container, scope: scope, opponent: opponent)
-        if opponent == nil, revision == requestedRevision, !Task.isCancelled { cachedCareer = data }
-        return data
+        let requested = resultsRevision
+        var snapshot = careerSnapshot(opponent: opponent)
+        if snapshot.revision == requested, let value = snapshot.value {
+            // An empty profile also answered this opponent's query. Keep that
+            // answer when the first unrelated game invalidates the overview.
+            if let opponent, rivalries[opponent] == nil { rivalries[opponent] = snapshot }
+            return value
+        }
+        do {
+            let data = try await Self.readCareer(container: container, scope: scope, opponent: opponent)
+            try Task.checkCancellation()
+            guard requested == resultsRevision else { throw CancellationError() }
+            snapshot = ReadSnapshot(value: data, revision: requested)
+            if let opponent { rivalries[opponent] = snapshot } else { overview = snapshot }
+            return data
+        } catch {
+            if !Task.isCancelled, requested == resultsRevision {
+                if let opponent { rivalries[opponent, default: ReadSnapshot()].failed = true }
+                else { overview.failed = true }
+            }
+            throw error
+        }
+    }
+
+    func report(for filter: MatchFilter) -> PerformanceReport? {
+        filter == performanceFilter ? performance.value : nil
+    }
+
+    func refreshPerformance(filter: MatchFilter) async {
+        guard let requested = overview.revision, let data = overview.value, !data.games.isEmpty,
+              performance.revision != requested || performanceFilter != filter else { return }
+        let report = await Self.compute(data, filter: filter)
+        guard !Task.isCancelled, requested == overview.revision else { return }
+        performanceFilter = filter
+        performance = ReadSnapshot(value: report, revision: requested)
+    }
+
+    @concurrent
+    private nonisolated static func compute(_ data: CareerData, filter: MatchFilter) async -> PerformanceReport {
+        data.performance(filter: filter)
+    }
+
+    func refreshOptions() async {
+        let requested = resultsRevision
+        guard options.revision != requested else { return }
+        do {
+            let value = try await Self.filterOptions(container: container, scope: scope)
+            if !Task.isCancelled, requested == resultsRevision {
+                options = ReadSnapshot(value: value, revision: requested)
+            }
+        } catch {
+            if !Task.isCancelled, requested == resultsRevision { options.failed = true }
+        }
     }
 
     private nonisolated static func enumerate(_ container: ModelContainer, scope: String, opponent: String? = nil,
@@ -155,7 +254,7 @@ final class MatchStore {
             try context.save()
             if let record {
                 // Invitations and start receipts don't change personal statistics.
-                if record.canReview { cachedCareer = nil }
+                if record.canReview { resultsRevision += 1 }
                 revision += 1
             }
         } catch {

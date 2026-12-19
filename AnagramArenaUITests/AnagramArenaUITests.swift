@@ -424,6 +424,18 @@ final class AnagramArenaUITests: XCTestCase {
         buttons["Performance"].tap()
         XCTAssertTrue(buttons["Default setup"].isHittable)
         XCTAssertTrue(app.staticTexts["Average score"].exists)
+
+        let tabs = app.tabBars.buttons
+        tabs["Home"].tap()
+        XCTAssertTrue(buttons["See all"].exists)
+        tabs["Friends"].tap()
+        tabs["Career"].tap()
+        XCTAssertTrue(app.staticTexts["Average score"].exists)
+        buttons["History"].tap()
+        XCTAssertTrue(buttons["matchRow"].firstMatch.exists)
+        tabs["Friends"].tap()
+        tabs["Career"].tap()
+        XCTAssertTrue(buttons["matchRow"].firstMatch.exists)
     }
 
     func testSettingsAndOfflineAccess() {

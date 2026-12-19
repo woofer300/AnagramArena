@@ -127,7 +127,7 @@ final class Arena {
     let center = GameCenter()
     var turns: Turns?
     var live: LiveRoom?
-    var activeMatches: [MatchRecord] = []
+    var activeMatches: [MatchRecord] { store?.activeRows.value ?? [] }
     var finding = false
     var syncing = false
     var networkNote: String?

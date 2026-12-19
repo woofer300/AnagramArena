@@ -20,11 +20,16 @@ struct SignInSheet: Identifiable, UIViewControllerRepresentable {
 
 @Observable
 final class GameCenter: NSObject, GKLocalPlayerListener {
+    enum Friends: Equatable {
+        case unloaded
+        case loaded([Player])
+        case failed(String)
+    }
+
     private(set) var player: Player?
     private(set) var restricted = false
-    private(set) var friends: [Player] = []
-    private(set) var friendsNote: String?
-    private(set) var loadingFriends = false
+    private(set) var friends = Friends.unloaded
+    @ObservationIgnored private var friendsTask: Task<Void, Never>?
     private(set) var authNote: String?
     private(set) var players: [String: GKPlayer] = [:]
     private let photos = NSCache<NSString, UIImage>()
@@ -65,22 +70,29 @@ final class GameCenter: NSObject, GKLocalPlayerListener {
             }
         }
         let identity = local.isAuthenticated ? Player(local) : nil
-        restricted = local.isAuthenticated && local.isMultiplayerGamingRestricted
+        let changed = identity?.id != player?.id
+        if changed, player != nil { local.unregisterListener(self) }
+        updateAccount(identity, restricted: local.isAuthenticated && local.isMultiplayerGamingRestricted)
+        if changed, let identity {
+            players[identity.id] = local
+            local.register(self)
+        }
+        onAccount?(identity)
+    }
+
+    func updateAccount(_ identity: Player?, restricted: Bool) {
+        if identity?.id != player?.id || restricted != self.restricted {
+            friendsTask?.cancel()
+            friendsTask = nil
+            friends = .unloaded
+        }
         if identity?.id != player?.id {
-            if player != nil { local.unregisterListener(self) }
             players.removeAll()
             pendingInvite = nil
             photos.removeAllObjects()
-            friends.removeAll()
-            loadingFriends = false
-            friendsNote = nil
-            if let identity {
-                players[identity.id] = local
-                local.register(self)
-            }
         }
+        self.restricted = restricted
         player = identity
-        onAccount?(identity)
     }
 
     func signIn() {
@@ -104,28 +116,46 @@ final class GameCenter: NSObject, GKLocalPlayerListener {
     }
 
     func loadFriends() async {
-        guard let owner = player, !loadingFriends else { return }
-        loadingFriends = true
-        defer { if player?.id == owner.id { loadingFriends = false } }
-        do {
+        await loadFriends {
             let local = GKLocalPlayer.local
             let status = try await local.loadFriendsAuthorizationStatus()
-            guard player == owner else { return }
-            if status == .denied || status == .restricted {
-                friends = []
-                friendsNote = status == .denied
-                    ? "Allow friends list access in Game Center settings to find friends here."
-                    : "This account can\u{2019}t share its Game Center friends list."
-                return
-            }
+            try Task.checkCancellation()
+            if status == .denied { throw GKError(.friendListDenied) }
+            if status == .restricted { throw GKError(.friendListRestricted) }
             let list = try await local.loadFriends()
-            guard owner == player else { return }
-            for friend in list { remember(friend) }
-            friends = list.map(Player.init).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-            friendsNote = nil
-        } catch {
-            if owner == player { friendsNote = error.localizedDescription }
+            try Task.checkCancellation()
+            for friend in list { self.remember(friend) }
+            return list.map { Player($0) }
         }
+    }
+
+    // The account owns the request. Leaving a tab must not cancel another
+    // appearance's read or turn a previously loaded empty list into a spinner.
+    func loadFriends(using fetch: @escaping @MainActor () async throws -> [Player]) async {
+        guard available else { return }
+        if let friendsTask { return await friendsTask.value }
+        let task = Task {
+            defer { if !Task.isCancelled { friendsTask = nil } }
+            do {
+                try Task.checkCancellation()
+                let list = try await fetch()
+                try Task.checkCancellation()
+                friends = .loaded(list.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending })
+            } catch {
+                guard !Task.isCancelled else { return }
+                switch (error as? GKError)?.code {
+                case .friendListDenied:
+                    friends = .failed("Allow friends list access in Game Center settings to find friends here.")
+                case .friendListRestricted:
+                    friends = .failed("This account can\u{2019}t share its Game Center friends list.")
+                default:
+                    if case .loaded = friends { return }
+                    friends = .failed(error.localizedDescription)
+                }
+            }
+        }
+        friendsTask = task
+        await task.value
     }
 
     func remember(_ player: GKPlayer, as key: String? = nil) {
@@ -133,8 +163,10 @@ final class GameCenter: NSObject, GKLocalPlayerListener {
         if players[id] !== player { players[id] = player }
     }
 
+    func cachedPhoto(for id: String) -> UIImage? { photos.object(forKey: id as NSString) }
+
     func photo(for id: String) async -> UIImage? {
-        if let image = photos.object(forKey: id as NSString) { return image }
+        if let image = cachedPhoto(for: id) { return image }
         guard let source = players[id], let image = try? await source.loadPhoto(for: .small),
               players[id] === source else { return nil }
         photos.setObject(image, forKey: id as NSString)
