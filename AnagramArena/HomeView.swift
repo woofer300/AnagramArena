@@ -316,8 +316,8 @@ private struct PlayGuide: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("Tap at least three letters to build a word, then tap Submit. Use each tile once per word. Tap a selected letter to put it back.")
-                    Text("Shuffle clears your word and rearranges the bank. Only new words score. There\u{2019}s no penalty for a miss.")
+                    Text("Tap three or more tiles, then Submit. Tap a selected tile to put it back.")
+                    Text("Shuffle clears your word and mixes the tiles. Only new words score. No penalties.")
                     Text("Points per word").font(.arenaBold(20))
                     VStack(spacing: 10) {
                         ForEach(3...8, id: \.self) { length in
@@ -332,8 +332,9 @@ private struct PlayGuide: View {
                     .padding(.horizontal, 18)
                     .padding(.vertical, 14)
                     .background { RoundedRectangle(cornerRadius: 16).fill(Ink.deep.opacity(0.6)) }
-                    Text("The maximum is the sum of all possible words. Move the slider right to play boards with more points available.")
-                    Text("The clock starts right away. Choose \u{221e} for untimed practice. Leaving the app forfeits your round.")
+                    Text("The maximum counts every possible word. Slide right for higher totals.")
+                    Text("The clock starts right away. At zero, your selected letters are submitted. Choose \u{221e} for untimed practice.")
+                    Text("Leaving the app ends the round without submitting. Return to see your results.")
                 }
                 .font(.arena(17))
                 .lineSpacing(3)

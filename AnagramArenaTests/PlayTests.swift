@@ -31,13 +31,47 @@ struct PlayTests {
         session.handleScene(.active, at: now + .seconds(8))
         #expect(session.round.end == .timeUp)
         #expect(session.secondsLeft == 0)
+        #expect(session.motion.messages.first?.submission.verdict == .invalid)
+        #expect(session.motion.messages.count == 1)
 
         let practice = PlaySession(board: board, seconds: nil, at: now)
+        practice.send(.tap(.bank(0)), at: now)
         practice.handleScene(.inactive, at: now)
         practice.handleScene(.background, at: now)
         practice.handleScene(.active, at: now + .seconds(10))
         #expect(practice.round.end == .forfeited)
-        #expect(practice.round.result == nil)
+        #expect(practice.round.result?.score == 0)
+        #expect(practice.motion.messages.isEmpty)
+        #expect(practice.resultsAt == now)
+    }
+
+    @Test func expiryRetargetsTilesAndLocksInputDuringFeedback() throws {
+        let now = ContinuousClock.now
+        let deadline = now + .seconds(1)
+        var cues: [SoundCue] = []
+        let session = PlaySession(board: board, seconds: 1, at: now) { cues.append($0) }
+        for letter in "HOG" {
+            let column = try #require(session.round.homes.firstIndex { board.letters[$0] == letter })
+            session.send(.tap(.bank(column)), at: deadline - .milliseconds(50))
+        }
+        session.send(.shuffle, at: deadline)
+        let resultsAt = try #require(session.resultsAt)
+        #expect(resultsAt >= deadline + .seconds(1))
+        #expect(session.secondsLeft == 0)
+        #expect(session.motion.messages.first?.submission.message == "HOG (+100)")
+        #expect(session.motion.score.value(at: resultsAt) == 100)
+        for (column, id) in session.round.homes.enumerated() {
+            #expect(session.motion.flights[id].position(at: resultsAt) == CGPoint(x: column, y: 1))
+        }
+        session.send(.tap(.bank(0)), at: deadline + .milliseconds(10))
+        session.handleScene(.active, at: deadline + .milliseconds(30))
+        #expect(session.round.selection.isEmpty)
+        #expect(session.resultsAt == resultsAt)
+        #expect(cues == [.select, .select, .select, .score(3)])
+        session.handleScene(.background, at: deadline + .milliseconds(50))
+        session.handleScene(.active, at: deadline + .milliseconds(100))
+        #expect(session.resultsAt == deadline + .milliseconds(50))
+        #expect(session.round.result?.score == 100)
     }
 
     @Test func uninterruptedAndRetargetedMotion() {

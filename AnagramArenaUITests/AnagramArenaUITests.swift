@@ -116,9 +116,13 @@ struct AnagramArenaUITests {
         #expect(!bank(7).exists)
         #expect(app.staticTexts["timer"].exists)
         snapshot("Timed play")
-        for i in 0..<3 { bank(i).tap() }
-        buttons["submit"].tap()
-        try #require(buttons["answers"].waitForExistence(timeout: 7))
+        bank(0).tap()
+        bank(1).tap()
+        #expect(!buttons["submit"].isEnabled)
+        try #require(app.staticTexts["timer"].wait(for: \.label, toEqual: "00:00", timeout: 6))
+        snapshot("Time up")
+        try #require(buttons["answers"].waitForExistence(timeout: 4))
+        #expect(app.staticTexts["finalScore"].label == "0")
         snapshot("Timed results")
         buttons["answers"].tap()
         #expect(buttons["filter.Missed"].exists)
@@ -127,7 +131,7 @@ struct AnagramArenaUITests {
         try #require(app.staticTexts["timer"].waitForExistence(timeout: 2))
         #expect(app.staticTexts["wordCount"].label == "0 words found")
         #expect(!buttons["submit"].isEnabled)
-        try #require(buttons["home"].waitForExistence(timeout: 7))
+        try #require(buttons["home"].waitForExistence(timeout: 8))
         buttons["home"].tap()
         buttons["time.60"].tap()
     }
@@ -176,16 +180,20 @@ struct AnagramArenaUITests {
         buttons["Done"].tap()
     }
 
-    @Test func backgroundForfeitsPractice() throws {
+    @Test(arguments: [0, 60])
+    func backgroundEndsRoundOnReturn(seconds: Int) throws {
         defer { app.terminate() }
-        try launch(["-seconds", "0", "-letters", "6", "-percentile", "0"])
+        try launch(["-seconds", String(seconds), "-letters", "6", "-percentile", "0"])
         app.buttons["start"].tap()
         try #require(bank(5).waitForExistence(timeout: 3))
         bank(0).tap()
         XCUIDevice.shared.press(.home)
         try #require(app.wait(for: .runningBackground, timeout: 3))
         app.activate()
-        #expect(app.buttons["start"].waitForExistence(timeout: 5))
+        try #require(app.staticTexts["finalScore"].waitForExistence(timeout: 3))
+        #expect(app.staticTexts["finalScore"].label == "0")
+        #expect(app.buttons["replay"].exists)
         #expect(!app.buttons["finish"].exists)
+        #expect(!app.staticTexts["timer"].exists)
     }
 }

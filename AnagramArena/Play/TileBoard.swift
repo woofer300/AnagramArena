@@ -48,12 +48,14 @@ struct TileBoard: View {
         let tone: KeyTone = round.canSubmit ? .lime : .disabled
         return ZStack {
             KeyFace(tone: tone, radius: 19, depth: 5)
-            Text("Submit")
+            Text(round.end == .timeUp ? "Time\u{2019}s up" : "Submit")
                 .font(.arenaBold(24))
-                .foregroundStyle(tone.text)
+                .foregroundStyle(round.end == .timeUp ? Ink.ivory : tone.text)
                 .padding(.bottom, 5)
-                .accessibilityHidden(true)
-            TapTarget(label: "Submit", identifier: "submit", enabled: round.canSubmit) { send(.submit) }
+                .accessibilityHidden(round.end != .timeUp)
+            if round.end != .timeUp {
+                TapTarget(label: "Submit", identifier: "submit", enabled: round.canSubmit) { send(.submit) }
+            }
         }
         .frame(width: width * 0.93, height: compact ? 56 : 63)
     }

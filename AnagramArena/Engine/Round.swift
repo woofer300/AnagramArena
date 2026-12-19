@@ -67,10 +67,11 @@ nonisolated struct Round: Sendable {
         return Int(remaining.seconds) + (remaining.attoseconds > 0 ? 1 : 0)
     }
 
-    mutating func checkTime(at now: ContinuousClock.Instant) {
-        if end == nil, let deadline, now >= deadline {
-            end = .timeUp
-        }
+    @discardableResult
+    mutating func checkTime(at now: ContinuousClock.Instant) -> Event? {
+        guard end == nil, let deadline, now >= deadline else { return nil }
+        end = .timeUp
+        return selection.isEmpty ? nil : submitSelection()
     }
 
     func tile(at slot: Slot) -> Int? {
@@ -91,9 +92,9 @@ nonisolated struct Round: Sendable {
 
     @discardableResult
     mutating func apply(_ action: Action, at now: ContinuousClock.Instant = .now) -> Event? {
-        // The display can be a frame behind. No action depends on a timer callback.
-        checkTime(at: now)
-        guard end == nil else { return nil }
+        // A late touch can detect expiry, but cannot change the word being scored.
+        let expiry = checkTime(at: now)
+        guard end == nil else { return expiry }
 
         switch action {
         case .tap(let slot):
@@ -115,19 +116,7 @@ nonisolated struct Round: Sendable {
 
         case .submit:
             guard canSubmit else { return nil }
-            let word = String(selection.map { board.letters[$0] })
-            selection.removeAll(keepingCapacity: true)
-            let verdict: Submission.Verdict
-            if !board.solutions.contains(word) {
-                verdict = .invalid
-            } else if !found.insert(word).inserted {
-                verdict = .duplicate
-            } else {
-                let points = Scoring.points(for: word.utf8.count)
-                score += points
-                verdict = .scored(points)
-            }
-            return .submitted(Submission(displayWord: board.mask.display(word), verdict: verdict))
+            return submitSelection()
 
         case .finishPractice:
             if deadline == nil { end = .finished }
@@ -137,8 +126,24 @@ nonisolated struct Round: Sendable {
         return nil
     }
 
+    private mutating func submitSelection() -> Event {
+        let word = String(selection.map { board.letters[$0] })
+        selection.removeAll(keepingCapacity: true)
+        let verdict: Submission.Verdict
+        if !board.solutions.contains(word) {
+            verdict = .invalid
+        } else if !found.insert(word).inserted {
+            verdict = .duplicate
+        } else {
+            let points = Scoring.points(for: word.utf8.count)
+            score += points
+            verdict = .scored(points)
+        }
+        return .submitted(Submission(displayWord: board.mask.display(word), verdict: verdict))
+    }
+
     var result: RoundResult? {
-        guard end == .timeUp || end == .finished else { return nil }
+        guard end != nil else { return nil }
         return RoundResult(board: board, found: found, score: score)
     }
 }

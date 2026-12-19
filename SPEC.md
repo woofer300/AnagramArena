@@ -9,7 +9,9 @@ Use Swift and SwiftUI. Keep game logic independent of rendering. Preserve the ex
 - Make the home screen a compact game setup with one obvious Start button. Default to 7 letters and 60 seconds. Offer 6, 7, or 8 letters, 30/60/90/120 seconds, custom positive whole seconds, and untimed practice. Remember preferences locally.
 - Provide a nonlinear “Minimum board score” slider. Use the selected size’s actual distribution. At the far left show “Any” (threshold 0, default). For a positive normalized position p, show the exact score at index round(p × (N − 1)) of the sorted board array. The midpoint is the median, the right endpoint the maximum. Preserve slider position when switching sizes and recompute the threshold. Do not label this as difficulty.
 - Select a qualifying board before play. Show its actual maximum rounded to the nearest thousand, e.g. “≈51k max score”. Hide letters and solutions. Keep that board stable through view updates, timer changes and Start. Changing board constraints should prepare a fresh qualifying board. Never start the clock while loading.
-- Start immediately with the board visible and interactive. No countdown or pause. Use a monotonic deadline. Stop accepting input at expiry, even if the timer display hasn't refreshed. Backgrounding the app mid-round forfeits it. A transient inactive state alone does not. Never restore a forfeited game. Provide a Finish action in untimed practice.
+- Start immediately with the board visible and interactive. No countdown or pause. Use a monotonic deadline. Stop accepting input at expiry, even if the timer display hasn't refreshed. Provide a Finish action in untimed practice.
+- At zero, automatically submit the letters already selected exactly once. One or two letters get the usual "Not in the vocabulary" feedback. An empty selection submits nothing. Leave the locked board visible briefly for final feedback and scoring, then animate into Results.
+- Backgrounding during timed play or practice ends the round without submitting the pending letters. Preserve earned points and found words. On return, start the transition to Results immediately, without the timeout delay. Never resume play. Transient inactivity alone does not end a round.
 
 ## Dictionary and board generation
 
@@ -38,7 +40,7 @@ Design an original, polished portrait iPhone game. Aim for a modern competitive 
 
 - Tap only. Each tile has a stable identity and a distinct randomly assigned bank home, including identical letters. Tap a bank tile to append it to the first open word slot. Its home stays empty. Tap any selected tile to return it home and close the gap by shifting later selected tiles left.
 - Shuffle clears the word and reassigns all homes in one simultaneous movement, including selected tiles. It never changes the underlying letters, timer, or found words.
-- Submit is disabled and greyed out for 0–2 letters. At 3+ letters enable it regardless of validity. Only explicit submission evaluates a word. Every submission immediately clears selection and returns tiles home. Only a new valid word scores and increments the count. Duplicates and invalid words have no penalty. Use these exact feedback formats:
+- Submit is disabled and greyed out for 0–2 letters. At 3+ letters enable it regardless of validity. Only explicit submission or timer expiry evaluates a word. Every submission immediately clears selection and returns tiles home. Only a new valid word scores and increments the count. Duplicates and invalid words have no penalty. Use these exact feedback formats:
   - POLLS (+1200)
   - HOG (Already used)
   - UHOE (Not in the vocabulary)

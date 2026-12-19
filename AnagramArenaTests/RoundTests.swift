@@ -100,31 +100,58 @@ struct RoundTests {
         var before = round
         before.apply(.submit, at: lastInstant)
         #expect(before.score == 100)
-        before.checkTime(at: start + .seconds(1))
+        #expect(before.checkTime(at: start + .seconds(1)) == nil)
         let result = try #require(before.result)
         #expect(result.wordsFraction == 0.25)
         #expect(result.pointsFraction == 100.0 / 700.0)
 
         for action: Round.Action in [.submit, .shuffle, .tap(.bank(0)), .tap(.word(1))] {
             var copy = round
-            #expect(copy.apply(action, at: start + .seconds(1)) == nil)
+            let expiry = copy.apply(action, at: start + .seconds(1))
+            #expect(expiry == .submitted(Submission(displayWord: "HOG", verdict: .scored(100))))
             #expect(copy.end == .timeUp)
-            #expect(copy.score == 0)
-            #expect(copy.selection == round.selection)
+            #expect(copy.result?.score == 100)
+            #expect(copy.selection.isEmpty)
+            #expect(copy.homes == round.homes)
+            #expect(copy.apply(.submit, at: start + .seconds(1)) == nil)
             #expect(copy.secondsLeft(at: start + .seconds(2)) == 0)
         }
     }
 
+    @Test func expirySubmitsOnlyThePendingLettersOnce() throws {
+        let start = ContinuousClock.now
+        for (word, message) in [
+            ("H", "H (Not in the vocabulary)"), ("HO", "HO (Not in the vocabulary)"),
+            ("UHOE", "UHOE (Not in the vocabulary)"), ("HOG", "HOG (Already used)"),
+            ("HUG", "H** (+100)")
+        ] {
+            var round = Round(board: board, seconds: 5, start: start)
+            try round.spell("HOG", at: start)
+            round.apply(.submit, at: start)
+            try round.spell(word, at: start)
+            guard case .submitted(let submission) = round.checkTime(at: start + .seconds(5)) else {
+                Issue.record("Missing timeout submission")
+                continue
+            }
+            #expect(submission.message == message)
+            #expect(round.selection.isEmpty)
+            #expect(round.checkTime(at: start + .seconds(6)) == nil)
+            #expect(round.result?.scoredWords == (word == "HUG" ? ["HOG", "HUG"] : ["HOG"]))
+        }
+    }
+
     @Test(arguments: [nil, 60] as [Int?])
-    func forfeitCannotBeResumedOrScored(seconds: Int?) throws {
+    func backgroundKeepsOnlySubmittedWords(seconds: Int?) throws {
         var round = Round(board: board, seconds: seconds)
+        try round.spell("HOG")
+        round.apply(.submit)
         try round.spell("HUE")
         round.apply(.forfeit)
         round.apply(.submit)
         round.apply(.finishPractice)
         round.checkTime(at: .now + .seconds(100))
         #expect(round.end == .forfeited)
-        #expect(round.score == 0)
-        #expect(round.result == nil)
+        #expect(round.result?.score == 100)
+        #expect(round.result?.scoredWords == ["HOG"])
     }
 }

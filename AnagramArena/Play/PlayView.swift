@@ -23,7 +23,6 @@ struct MotionFrames<Content: View>: View {
 
 struct PlayView: View {
     let session: PlaySession
-    let feedback: (SoundCue) -> Void
 
     var body: some View {
         GeometryReader { proxy in
@@ -52,12 +51,12 @@ struct PlayView: View {
         }
         .task { await session.countDown() }
         .onChange(of: session.secondsLeft, initial: true) { _, seconds in
-            if let seconds, (1...3).contains(seconds) { feedback(.warning) }
+            if let seconds, (1...3).contains(seconds) { session.feedback(.warning) }
         }
     }
 
     private func send(_ action: Round.Action) {
-        if let event = session.send(action) { feedback(SoundCue(event)) }
+        session.send(action)
     }
 
     private var topBar: some View {

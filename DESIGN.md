@@ -17,7 +17,7 @@ colors, drawing a second kind of key or adding a separate animation system.
 | <img src="docs/design/home.png" width="172" alt="Seven letters, 60 seconds and Any selected"> | <img src="docs/design/play-timed.png" width="172" alt="Seven bank tiles, disabled Submit and coral clock"> | <img src="docs/design/results.png" width="172" alt="Final score, progress bars, scored word and replay actions"> | <img src="docs/design/answers.png" width="172" alt="Missed filter selected with solutions grouped by length"> |
 
 - Setup: [Maximum threshold with sound and haptics off](docs/design/home-maximum.png), [Custom time](docs/design/custom-time.png), [How to play](docs/design/how-to-play.png).
-- Play: [Eight-letter practice with three tiles selected](docs/design/play-practice.png), [successful submission during score count-up](docs/design/play-feedback.png).
+- Play: [Eight-letter practice with three tiles selected](docs/design/play-practice.png), [successful submission during score count-up](docs/design/play-feedback.png), [automatic submission at zero](docs/design/play-time-up.png).
 - Results: [No words scored](docs/design/results-empty.png). Answers remains available.
 
 These are full-resolution iOS 27.3 Simulator captures from different rounds.
@@ -143,6 +143,19 @@ for a visual or audio completion before accepting the next action.
 - **Messages:** Center each line for one second. Move from 80% to 45% down the reserved area, fading with `1 - progress * progress`. Stagger older lines upward by up to 31 pt per line. Use lime for `POLLS (+1200)`, mint for `HOG (Already used)` and coral for `UHOE (Not in the vocabulary)`.
 - **Timing and feel:** Start directly in play. The clock turns coral at five seconds; subtle audio cues occur at three, two and one. [GameAudio](AnagramArena/Play/GameAudio.swift) supplies short preloaded sounds. Pair taps with light impacts and emphasize start, shuffle, scoring and finish. Sound and haptics are independent; sound respects silent mode.
 
+### Ending a round
+
+At `00:00`, lock input and replace Submit with **Time's up** on the same gray
+key. Any pending letters return together with the usual submission feedback,
+including coral feedback for a one- or two-letter entry. Hold for at least
+750 ms and until 150 ms after any message and score animation finish.
+
+Crossfade to Results over 320 ms with ease-in-out timing, keeping the backdrop
+fixed. Results rises 16 pt into place; use only the fade with Reduce Motion.
+Finish in practice skips the hold. If the app goes into the background, do
+not submit the current word. Start the same transition immediately on return,
+even if the player left during the hold.
+
 ## Updating the references
 
 For an intentional change, compare the rendered screen with the relevant
@@ -152,7 +165,7 @@ not randomized letters or a particular frame of a score animation.
 
 Use the PNG attachments from [AnagramArenaUITests](AnagramArenaUITests/AnagramArenaUITests.swift):
 `preferencesAndBoardConstraints()` for setup settings and help, `customTimedRound()`
-for custom time and timed play, and `practiceAnswersAndReplay()` for selection,
+for custom time, timed play and expiry, and `practiceAnswersAndReplay()` for selection,
 feedback, Answers and scored results. Capture default setup after the trophy
 appears. For an empty result, finish a round without scoring. Keep the full
 portrait frame, use the existing filenames and keep documentation images out
