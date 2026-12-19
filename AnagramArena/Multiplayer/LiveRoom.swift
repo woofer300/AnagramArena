@@ -1,6 +1,15 @@
 import Foundation
 import GameKit
 import Observation
+import Synchronization
+
+@MainActor
+protocol LiveChannel: AnyObject {
+    func sendData(toAllPlayers data: Data, with mode: GKMatch.SendDataMode) throws
+    func disconnect()
+}
+
+extension GKMatch: LiveChannel {}
 
 @Observable
 final class LiveRoom: NSObject, GKMatchDelegate {
@@ -17,10 +26,13 @@ final class LiveRoom: NSObject, GKMatchDelegate {
     private(set) var progress = LiveProgress.zero
     private(set) var reconnecting = false
     private(set) var issue: String?
-    private let origin = ContinuousClock.now
-    private var now: Double { (ContinuousClock.now - origin) / .seconds(1) }
+    private let clock: () -> ContinuousClock.Instant
+    private let origin: ContinuousClock.Instant
+    private var now: Double { (clock() - origin) / .seconds(1) }
     private var board: Board?
-    private var link: GKMatch?
+    private var link: (any LiveChannel)?
+    // GameKit asks for a synchronous decision on its delegate queue.
+    private nonisolated let allowReinvite = Mutex(false)
     private var samples = ClockSamples()
     private var scheduled: Double?
     private var loading = false
@@ -41,16 +53,26 @@ final class LiveRoom: NSObject, GKMatchDelegate {
     var persist: ((SavedMatch) -> Void)?
     var warning: (() -> Void)?
 
-    init(me: Player, friend: Player, plan: MatchPlan? = nil, board: Board? = nil) {
+    init(me: Player, friend: Player, plan: MatchPlan? = nil, board: Board? = nil,
+         clock: @escaping () -> ContinuousClock.Instant = { .now }) {
         self.me = me
         self.friend = friend
         self.plan = plan
         self.board = board
+        self.clock = clock
+        origin = clock()
         host = plan != nil
     }
 
     func connect(player: GKPlayer, invitation: GKInvite?) async {
+        guard phase == .connecting, player.gamePlayerID == friend.id else { return }
         let maker = GKMatchmaker.shared()
+        tickTask = Task { [weak self] in
+            while !Task.isCancelled, let next = self?.nextTick {
+                do { try await Task.sleep(until: next, clock: .continuous) } catch { return }
+                self?.tick()
+            }
+        }
         do {
             let match: GKMatch
             if let invitation {
@@ -61,6 +83,7 @@ final class LiveRoom: NSObject, GKMatchDelegate {
                 request.maxPlayers = 2
                 request.recipients = [player]
                 request.playerGroup = 3
+                request.inviteMessage = "Join a live Anagram Arena match."
                 request.recipientResponseHandler = { [weak self] _, response in
                     guard response != .accepted else { return }
                     Task { @MainActor in self?.fail("The live invitation wasn\u{2019}t accepted.") }
@@ -70,23 +93,24 @@ final class LiveRoom: NSObject, GKMatchDelegate {
             guard phase == .connecting else { match.disconnect(); return }
             link = match
             match.delegate = self
-            connectedIfReady()
-            tickTask = Task { [weak self] in
-                while !Task.isCancelled {
-                    do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
-                    guard let self else { return }
-                    self.tick()
-                }
-            }
+            connectedIfReady(match)
         } catch { fail(error.localizedDescription) }
     }
 
-    private func connectedIfReady() {
-        guard let link, link.expectedPlayerCount == 0, !link.players.isEmpty else { return }
-        guard link.players.count == 1, link.players[0].gamePlayerID == friend.id else {
+    private func connectedIfReady(_ match: GKMatch) {
+        guard match.expectedPlayerCount == 0, !match.players.isEmpty else { return }
+        guard match.players.count == 1, match.players[0].gamePlayerID == friend.id else {
             fail("This connection isn\u{2019}t with the invited friend.")
             return
         }
+        if phase == .connecting { GKMatchmaker.shared().finishMatchmaking(for: match) }
+        connected(match)
+    }
+
+    func connected(_ channel: any LiveChannel) {
+        guard phase != .closed, !expired, link == nil || channel === link else { return }
+        if let disconnectedAt, now - disconnectedAt >= 8 { tick(); return }
+        link = channel
         reconnecting = false
         disconnectedAt = nil
         if phase == .connecting {
@@ -129,6 +153,12 @@ final class LiveRoom: NSObject, GKMatchDelegate {
         }
     }
 
+    func receive(_ data: Data, from player: String, via channel: any LiveChannel) async {
+        guard channel === link, player == friend.id, !expired else { return }
+        do { try await receive(LivePacket.decode(data)) }
+        catch { fail(error.localizedDescription) }
+    }
+
     private func receive(_ packet: LivePacket) async throws {
         if phase == .closed, remote != nil, packet.id == plan?.id, case .result = packet.message {
             let receipt = try LivePacket(id: packet.id, message: .receipt).encoded()
@@ -156,7 +186,7 @@ final class LiveRoom: NSObject, GKMatchDelegate {
         switch packet.message {
         case .loaded where host && phase == .checking:
             phase = .ready
-        case .ready where phase == .ready:
+        case .ready where phase == .ready || (host && phase == .checking):
             remoteReady = true
             synchronize()
         case .probe(let echo) where !host && phase == .syncing:
@@ -174,18 +204,23 @@ final class LiveRoom: NSObject, GKMatchDelegate {
         case .scheduled where host && phase == .syncing:
             guard let scheduled, scheduled - now >= 3 else { throw MatchError.invalid }
             send(.go)
-            countdown(at: scheduled)
+            if phase == .syncing { phase = .countdown }
         case .go where !host && phase == .syncing:
             guard let scheduled, scheduled - now >= 2.9 else { throw MatchError.invalid }
-            countdown(at: scheduled)
+            phase = .countdown
         case .progress(let update) where started && remote == nil:
             if update.follows(progress, plan: plan) { progress = update }
         case .result(let data) where started || phase == .countdown:
             // The peer may have forfeited. Never publish its words until our
             // own round has ended; keep playing on the original deadline.
             if remote == nil {
-                let received = try MatchWire.decode(SharedRound.self, from: data)
-                remote = try received.checked(plan: plan, board: board)
+                guard !loading, let scheduled else { return }
+                loading = true
+                defer { loading = false }
+                let received = try await LivePacket.checkedResult(data, plan: plan, board: board)
+                guard phase != .closed, !expired else { return }
+                guard received.result.elapsed <= now - scheduled + 1 else { throw MatchError.invalid }
+                remote = received
             }
             send(.receipt)
             resolveIfPossible()
@@ -198,22 +233,13 @@ final class LiveRoom: NSObject, GKMatchDelegate {
         }
     }
 
-    private func countdown(at stamp: Double) {
-        guard phase == .syncing else { return }
-        phase = .countdown
-        let instant = origin + .seconds(stamp)
-        Task { [weak self] in
-            do {
-                for count in (1...3).reversed() {
-                    try await Task.sleep(until: instant - .seconds(count), clock: .continuous)
-                    guard self?.phase == .countdown else { return }
-                    self?.remaining = count
-                    self?.warning?()
-                }
-                try await Task.sleep(until: instant, clock: .continuous)
-                self?.begin(at: instant)
-            } catch { self?.fail(error.localizedDescription) }
+    private var nextTick: ContinuousClock.Instant {
+        // Wake on the negotiated boundaries, not on a polling interval.
+        if phase == .countdown, let scheduled {
+            let next = remaining == 0 ? 3 : remaining - 1
+            return origin + .seconds(scheduled) - .seconds(next)
         }
+        return clock() + .milliseconds(100)
     }
 
     private func begin(at instant: ContinuousClock.Instant) {
@@ -225,6 +251,7 @@ final class LiveRoom: NSObject, GKMatchDelegate {
             return
         }
         started = true
+        allowReinvite.withLock { $0 = true }
         phase = .playing
     }
 
@@ -237,7 +264,8 @@ final class LiveRoom: NSObject, GKMatchDelegate {
     }
 
     func finish(_ game: SavedMatch) {
-        guard game.record.id == plan?.id, let local = game.record.local, own == nil else { return }
+        guard phase == .playing, game.record.plan == plan, game.record.me.id == me.id,
+              game.record.opponent?.id == friend.id, let local = game.record.local, own == nil else { return }
         phase = .exchanging
         own = game
         if !expired {
@@ -258,8 +286,7 @@ final class LiveRoom: NSObject, GKMatchDelegate {
     }
 
     private func resolveIfPossible() {
-        guard var game = own, let local = game.record.local, phase == .exchanging,
-              expired || (acknowledged && remote != nil) else { return }
+        guard var game = own, let local = game.record.local, phase == .exchanging else { return }
         if let remote {
             do {
                 try game.record.resolve(other: remote.result, at: max(local.finish, remote.result.finish))
@@ -267,10 +294,17 @@ final class LiveRoom: NSObject, GKMatchDelegate {
                 game.record.deliveryUnconfirmed = !acknowledged
             } catch { game.record.phase = .interrupted }
         } else {
+            guard expired else { return }
             game.record.phase = .interrupted
         }
-        persist?(game)
+        // Store the verified pair even if the receipt is still in flight.
+        if game != own {
+            own = game
+            persist?(game)
+        }
+        guard expired || acknowledged else { return }
         // Leave the channel alive briefly for a duplicate final and its ACK.
+        allowReinvite.withLock { $0 = false }
         phase = .closed
         tickTask?.cancel()
         let channel = link
@@ -280,7 +314,7 @@ final class LiveRoom: NSObject, GKMatchDelegate {
         }
     }
 
-    private func tick() {
+    func tick() {
         switch phase {
         case .connecting, .checking:
             if now > 90 { fail("Your friend didn\u{2019}t connect. Try a new invitation.") }
@@ -290,10 +324,22 @@ final class LiveRoom: NSObject, GKMatchDelegate {
             }
         case .syncing:
             if now - syncingAt > 12 { fail("The connection is too slow for a synchronized start.") }
+        case .countdown:
+            guard let scheduled else { return }
+            let instant = origin + .seconds(scheduled)
+            let left = (instant - clock()) / .seconds(1)
+            if left <= 0 {
+                begin(at: instant)
+            } else if left <= 3, remaining != Int(ceil(left)) {
+                remaining = Int(ceil(left))
+                warning?()
+            }
         case .playing, .exchanging:
-            if let disconnectedAt, now - disconnectedAt > 8 {
+            if let disconnectedAt, now - disconnectedAt >= 8 {
                 expired = true
                 reconnecting = false
+                self.disconnectedAt = nil
+                allowReinvite.withLock { $0 = false }
                 link?.disconnect()
                 link = nil
             }
@@ -314,7 +360,7 @@ final class LiveRoom: NSObject, GKMatchDelegate {
         expired ? "Connection lost" : reconnecting ? "Reconnecting" : nil
     }
 
-    private func disconnected() {
+    func disconnected() {
         guard phase != .closed, !expired else { return }
         if !started { fail("The connection closed before play began."); return }
         reconnecting = true
@@ -330,11 +376,13 @@ final class LiveRoom: NSObject, GKMatchDelegate {
 
     func cancel() {
         if !started { send(.cancel) }
+        if phase == .exchanging { expired = true; resolveIfPossible() }
         close()
     }
 
     private func close() {
         if phase == .connecting { GKMatchmaker.shared().cancel() }
+        allowReinvite.withLock { $0 = false }
         phase = .closed
         tickTask?.cancel()
         link?.disconnect()
@@ -343,16 +391,14 @@ final class LiveRoom: NSObject, GKMatchDelegate {
 
     nonisolated func match(_ match: GKMatch, didReceive data: Data, fromRemotePlayer player: GKPlayer) {
         Task { @MainActor in
-            guard match === self.link, player.gamePlayerID == self.friend.id else { return }
-            do { try await self.receive(LivePacket.decode(data)) }
-            catch { self.fail(error.localizedDescription) }
+            await self.receive(data, from: player.gamePlayerID, via: match)
         }
     }
 
     nonisolated func match(_ match: GKMatch, player: GKPlayer, didChange state: GKPlayerConnectionState) {
         Task { @MainActor in
             guard match === self.link, player.gamePlayerID == self.friend.id else { return }
-            if state == .connected { self.connectedIfReady() }
+            if state == .connected { self.connectedIfReady(match) }
             if state == .disconnected { self.disconnected() }
         }
     }
@@ -361,5 +407,7 @@ final class LiveRoom: NSObject, GKMatchDelegate {
         Task { @MainActor in if match === self.link { self.disconnected() } }
     }
 
-    nonisolated func match(_ match: GKMatch, shouldReinviteDisconnectedPlayer player: GKPlayer) -> Bool { true }
+    nonisolated func match(_ match: GKMatch, shouldReinviteDisconnectedPlayer player: GKPlayer) -> Bool {
+        player.gamePlayerID == friend.id && allowReinvite.withLock { $0 }
+    }
 }

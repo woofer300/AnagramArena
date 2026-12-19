@@ -76,6 +76,11 @@ struct ContentView: View {
             while !Task.isCancelled {
                 arena.cloud.request(arena)
                 do { try await Task.sleep(for: .seconds(120)) } catch { return }
+                if arena.activeMatches.contains(where: {
+                    $0.plan.mode.isAsync && ($0.phase == .sending || $0.phase == .submitting)
+                }) {
+                    await arena.sync()
+                }
             }
         }
         .task {

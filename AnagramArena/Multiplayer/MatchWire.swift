@@ -47,10 +47,42 @@ nonisolated struct TurnState: Codable, Sendable {
     let plan: MatchPlan
     let host: String
     let guest: String?
+    var seatFormat: Int?
     var claim: UUID?
     var claimant: String?
     var rounds: [String: SharedRound] = [:]
     var declined = false
+
+    // A stranger's scoped ID need not match the ID on their own device.
+    // GameKit keeps participant indices fixed, including the unfilled seat.
+    func usingSeats(local: String, opponent: String?, index: Int) throws -> Self {
+        guard (0...1).contains(index), opponent != local else { throw MatchError.invalid }
+        return try remapPlayers(format: 1) { id in
+            if id == local { return String(index) }
+            if id == opponent || (opponent == nil && local == host && id == guest) { return String(1 - index) }
+            throw MatchError.invalid
+        }
+    }
+
+    func localized(local: String, opponent: String?, index: Int) throws -> Self {
+        // Older turns used Game Center IDs directly.
+        guard let seatFormat else { return self }
+        guard seatFormat == 1 else { throw MatchError.incompatible }
+        guard (0...1).contains(index), opponent != local else { throw MatchError.invalid }
+        return try remapPlayers(format: nil) { seat in
+            if seat == String(index) { return local }
+            if seat == String(1 - index), let opponent { return opponent }
+            throw MatchError.invalid
+        }
+    }
+
+    private func remapPlayers(format: Int?, _ id: (String) throws -> String) throws -> Self {
+        guard plan.mode.isAsync, rounds.count <= 2 else { throw MatchError.invalid }
+        var state = try Self(plan: plan, host: id(host), guest: guest.map(id), seatFormat: format,
+                             claim: claim, claimant: claimant.map(id), declined: declined)
+        for (player, round) in rounds { state.rounds[try id(player)] = round }
+        return state
+    }
 
     func packed(limit: Int) throws -> Data {
         var copy = self
@@ -66,14 +98,17 @@ nonisolated struct TurnState: Codable, Sendable {
 
     func validate(id: String, me: Player, opponent: Player?) async throws -> (TurnState, Board) {
         let players = Set([me.id, opponent?.id].compactMap { $0 })
-        guard plan.mode.isAsync, plan.id == id, players.contains(host), host != guest,
+        let first = guest ?? host
+        guard seatFormat == nil, plan.mode.isAsync, plan.id == id, opponent?.id != me.id,
+              players.contains(host), host != guest,
               plan.mode != .friend || guest != nil,
               plan.mode != .quick || (guest == nil && !declined),
               host == me.id || guest == nil || guest == me.id,
               host != me.id || opponent == nil || guest == nil || guest == opponent?.id,
-              !declined || rounds.isEmpty, rounds.keys.allSatisfy(players.contains),
+              !declined || (rounds.isEmpty && claim == nil), rounds.keys.allSatisfy(players.contains),
+              rounds.isEmpty || rounds[first] != nil,
               (claim == nil) == (claimant == nil),
-              claimant.map({ players.contains($0) && rounds[$0] == nil }) ?? true
+              claimant.map({ players.contains($0) && rounds[$0] == nil && (!rounds.isEmpty || $0 == first) }) ?? true
         else { throw MatchError.invalid }
         let board = try await BoardLibrary.shared.validate(plan)
         var checked = self

@@ -310,9 +310,10 @@ struct TurnView: View {
             defer { busy = false }
             do {
                 try await turns.respond(id, accept: accept)
+                guard turns.active, arena.turns === turns else { return }
                 arena.reloadRows()
-                if !accept { arena.home() }
-            } catch { arena.report(error) }
+                if !accept, case .turn(let visible) = arena.screen, visible == id { arena.home() }
+            } catch { if turns.active { arena.report(error) } }
         }
     }
 }

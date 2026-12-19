@@ -1,8 +1,132 @@
 import Foundation
+import GameKit
 import SwiftUI
 import Testing
 import UIKit
 @testable import AnagramArena
+
+@MainActor
+private final class TestChannel: LiveChannel {
+    var packets: [Data] = []
+    var closed = false
+
+    func sendData(toAllPlayers data: Data, with mode: GKMatch.SendDataMode) throws {
+        if closed { throw URLError(.networkConnectionLost) }
+        let packet = try LivePacket.decode(data)
+        if case .progress = packet.message { #expect(mode == .unreliable) }
+        else { #expect(mode == .reliable) }
+        packets.append(data)
+    }
+
+    func disconnect() { closed = true }
+}
+
+@MainActor
+private final class LivePair {
+    private final class Time { var value = ContinuousClock.now }
+    private let time: Time
+    let host: LiveRoom
+    let guest: LiveRoom
+    let a = TestChannel()
+    let b = TestChannel()
+    let board: Board
+    let plan: MatchPlan
+    var starts: [ContinuousClock.Instant] = []
+    var hostGame: SavedMatch?
+    var guestGame: SavedMatch?
+    var hostSaves: [SavedMatch] = []
+    var guestSaves: [SavedMatch] = []
+
+    init() async throws {
+        let (board, percentile) = try await BoardLibrary.shared.prepare(.standard)
+        let plan = MatchPlan(mode: .live, config: .standard, board: board, percentile: percentile)
+        self.board = board
+        self.plan = plan
+        let time = Time()
+        self.time = time
+        host = LiveRoom(me: challenger, friend: opponent, plan: plan, board: board, clock: { time.value })
+        time.value += .seconds(2)
+        guest = LiveRoom(me: opponent, friend: challenger, clock: { time.value + .seconds(500) })
+        host.start = { [weak self] game, _, at in
+            self?.hostGame = game
+            self?.starts.append(at)
+            return true
+        }
+        guest.start = { [weak self] game, _, at in
+            self?.guestGame = game
+            self?.starts.append(at - .seconds(500))
+            return true
+        }
+        host.persist = { [weak self] in self?.hostSaves.append($0) }
+        guest.persist = { [weak self] in self?.guestSaves.append($0) }
+        host.connected(a)
+        guest.connected(b)
+        try await deliver()
+        try #require(host.phase == .ready && guest.phase == .ready && guest.plan == plan)
+    }
+
+    func deliver(dropReceipt: Bool = false) async throws {
+        for _ in 0..<40 {
+            guard !a.packets.isEmpty || !b.packets.isEmpty else { return }
+            if !a.packets.isEmpty {
+                await guest.receive(a.packets.removeFirst(), from: challenger.id, via: b)
+            }
+            if !b.packets.isEmpty {
+                let data = b.packets.removeFirst()
+                if dropReceipt, case .receipt = try LivePacket.decode(data).message { continue }
+                await host.receive(data, from: opponent.id, via: a)
+            }
+        }
+        Issue.record("The live protocol did not become idle.")
+    }
+
+    func advance(_ seconds: Double) {
+        time.value += .seconds(seconds)
+        host.tick()
+        guest.tick()
+    }
+
+    func start() async throws {
+        guest.confirmReady()
+        try await deliver()
+        #expect(host.remoteReady && host.phase == .ready && starts.isEmpty)
+        host.confirmReady()
+        try await deliver()
+        try #require(host.phase == .countdown && guest.phase == .countdown)
+        for count in (1...3).reversed() {
+            advance(1)
+            #expect(host.remaining == count && guest.remaining == count && starts.isEmpty)
+        }
+        advance(1)
+        try #require(host.phase == .playing && guest.phase == .playing)
+        #expect(starts == [time.value, time.value])
+    }
+
+    func completed(_ original: SavedMatch, forfeit: Bool = false) throws -> SavedMatch {
+        var game = original
+        let date = Date.now
+        let origin = ContinuousClock.now
+        try game.record.begin(at: date)
+        let session = PlaySession(board: board, seconds: 60, at: origin, homes: plan.homes, date: date)
+        if forfeit {
+            session.send(.forfeit, at: origin + .seconds(8))
+        } else {
+            let word = try #require(board.solutions.first { $0.count == plan.config.size })
+            for letter in word {
+                let column = try #require(plan.homes.indices.first {
+                    guard let id = session.round.tile(at: .bank($0)) else { return false }
+                    return board.letters[id] == letter
+                })
+                session.send(.tap(.bank(column)), at: origin + .seconds(1))
+            }
+            session.send(.submit, at: origin + .seconds(2))
+            session.send(.shuffle, at: origin + .seconds(60))
+        }
+        try game.record.finish(session.recording.result)
+        game.detail.localTape = session.recording.data
+        return game
+    }
+}
 
 @MainActor
 func render<V: View>(_ view: V, name: String, width: CGFloat = 375, height: CGFloat = 647) async throws {
@@ -31,6 +155,61 @@ func render<V: View>(_ view: V, name: String, width: CGFloat = 375, height: CGFl
 }
 
 struct LiveTests {
+    @Test @MainActor func fullExchangeWithReconnectEarlyForfeitAndLostReceipt() async throws {
+        let pair = try await LivePair()
+        try await pair.start()
+        let host = try #require(pair.hostGame)
+        let guest = try #require(pair.guestGame)
+        #expect(host.record.plan == guest.record.plan && host.detail == guest.detail)
+        pair.advance(2)
+        pair.host.update(score: 3_000, count: 1)
+        try await pair.deliver()
+        #expect(pair.guest.progress.score == 3_000)
+        let bad = LiveProgress(sequence: 3, score: 3_100, count: 2)
+        let stale = try LivePacket(id: "unrelated", message: .progress(bad)).encoded()
+        let spoofed = try LivePacket(id: pair.plan.id, message: .progress(bad)).encoded()
+        await pair.guest.receive(stale, from: challenger.id, via: pair.b)
+        await pair.guest.receive(spoofed, from: "stranger", via: pair.b)
+        await pair.guest.receive(spoofed, from: challenger.id, via: pair.a)
+        #expect(pair.guest.progress.score == 3_000)
+        pair.host.disconnected()
+        pair.advance(6)
+        #expect(pair.host.reconnecting)
+        pair.host.connected(pair.a)
+        #expect(!pair.host.reconnecting && pair.starts.count == 2)
+        pair.guest.finish(try pair.completed(guest, forfeit: true))
+        try await pair.deliver()
+        #expect(pair.hostSaves.isEmpty && pair.guestSaves.isEmpty && pair.host.phase == .playing)
+        pair.advance(52)
+        let completed = try pair.completed(host)
+        pair.host.finish(completed)
+        try await pair.deliver(dropReceipt: true)
+        #expect(pair.guest.phase == .closed && pair.guestSaves.last?.record.outcome == .loss)
+        #expect(pair.host.phase == .exchanging && pair.hostSaves.last?.record.deliveryUnconfirmed == true)
+        #expect(pair.guestSaves.last?.detail.rivalTape == completed.detail.localTape)
+        pair.advance(1.1)
+        try await pair.deliver()
+        let result = try #require(pair.hostSaves.last)
+        #expect(pair.host.phase == .closed && result.record.deliveryUnconfirmed == false)
+        #expect(result.record.outcome == .win && result.record.rival?.forfeited == true)
+        #expect(CareerData(pair.hostSaves.map(\.record)).competition().record.games == 1)
+    }
+
+    @Test @MainActor func lostLiveLinkDoesNotExtendPlayOrInventAWin() async throws {
+        let pair = try await LivePair()
+        try await pair.start()
+        pair.host.disconnected()
+        pair.advance(8)
+        pair.host.connected(pair.a)
+        #expect(pair.a.closed && pair.host.phase == .playing && pair.starts.count == 2)
+        pair.advance(52)
+        let game = try pair.completed(#require(pair.hostGame))
+        pair.host.finish(game)
+        let result = try #require(pair.hostSaves.last)
+        #expect(result.record.phase == .interrupted && result.record.outcome == nil)
+        #expect(result.record.local == game.record.local && result.detail == game.detail)
+    }
+
     @Test func deadlineUsesLowestLatencyAndRejectsDuplicateSamples() throws {
         var samples = ClockSamples()
         for i in 0..<5 {
@@ -55,6 +234,8 @@ struct LiveTests {
         #expect(!LiveProgress(sequence: 1, score: 300, count: 3).follows(valid, plan: plan))
         #expect(!LiveProgress(sequence: 3, score: Int.max, count: 3).follows(valid, plan: plan))
         #expect(!LiveProgress(sequence: 3, score: 300, count: Int.max).follows(valid, plan: plan))
+        #expect(!LiveProgress(sequence: 3, score: 400, count: 3).follows(valid, plan: plan))
+        #expect(!LiveProgress(sequence: 5, score: 501, count: 5).follows(valid, plan: plan))
         let update = try LivePacket(id: plan.id, message: .progress(valid)).encoded()
         #expect(update.count < 1_000)
         #expect(throws: MatchError.self) { try LivePacket.decode(Data(repeating: 0, count: 64_001)) }

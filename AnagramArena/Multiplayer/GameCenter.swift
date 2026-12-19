@@ -4,9 +4,11 @@ import SwiftUI
 import UIKit
 
 extension Player {
-    init(_ player: GKPlayer) {
-        self.init(id: player.gamePlayerID, name: player.alias.isEmpty ? player.displayName : player.alias)
+    init(_ player: GKPlayer, id: String) {
+        self.init(id: id, name: player.alias.isEmpty ? player.displayName : player.alias)
     }
+
+    init(_ player: GKPlayer) { self.init(player, id: player.gamePlayerID) }
 }
 
 struct SignInSheet: Identifiable, UIViewControllerRepresentable {
@@ -66,6 +68,7 @@ final class GameCenter: NSObject, GKLocalPlayerListener {
             pendingInvite = nil
             photos.removeAllObjects()
             friends.removeAll()
+            loadingFriends = false
             friendsNote = nil
             if let identity {
                 players[identity.id] = local
@@ -99,7 +102,7 @@ final class GameCenter: NSObject, GKLocalPlayerListener {
     func loadFriends() async {
         guard let owner = player, !loadingFriends else { return }
         loadingFriends = true
-        defer { loadingFriends = false }
+        defer { if player?.id == owner.id { loadingFriends = false } }
         do {
             let local = GKLocalPlayer.local
             let status = try await local.loadFriendsAuthorizationStatus()
@@ -121,8 +124,9 @@ final class GameCenter: NSObject, GKLocalPlayerListener {
         }
     }
 
-    func remember(_ player: GKPlayer) {
-        if players[player.gamePlayerID] !== player { players[player.gamePlayerID] = player }
+    func remember(_ player: GKPlayer, as key: String? = nil) {
+        let id = key ?? player.gamePlayerID
+        if players[id] !== player { players[id] = player }
     }
 
     func photo(for id: String) async -> UIImage? {
@@ -165,11 +169,17 @@ final class GameCenter: NSObject, GKLocalPlayerListener {
     }
 
     nonisolated func player(_ player: GKPlayer, didRequestMatchWithRecipients recipients: [GKPlayer]) {
-        Task { @MainActor in self.challenge(recipients, mode: .live) }
+        Task { @MainActor in
+            guard player.gamePlayerID == self.player?.id else { return }
+            self.challenge(recipients, mode: .live)
+        }
     }
 
     nonisolated func player(_ player: GKPlayer, didRequestMatchWithOtherPlayers recipients: [GKPlayer]) {
-        Task { @MainActor in self.challenge(recipients, mode: .friend) }
+        Task { @MainActor in
+            guard player.gamePlayerID == self.player?.id else { return }
+            self.challenge(recipients, mode: .friend)
+        }
     }
 
     private func challenge(_ recipients: [GKPlayer], mode: GameMode) {
@@ -203,6 +213,7 @@ final class GameKitTurns: TurnTransport {
         if let friend {
             guard let player = center.players[friend.id] else { throw MatchError.unavailable }
             request.recipients = [player]
+            request.inviteMessage = "Take the first turn in an Anagram Arena challenge."
         }
         let match = try await GKTurnBasedMatch.find(for: request)
         return try await snapshot(match)
@@ -211,7 +222,23 @@ final class GameKitTurns: TurnTransport {
     func ids() async throws -> [String] {
         try authorize()
         let matches = try await GKTurnBasedMatch.loadMatches()
+        try authorize()
+        // Archived matches skip the data fetch, but their participants can
+        // still provide a profile picture for History and Results.
+        for match in matches where match.status == .ended {
+            for participant in match.participants {
+                if let player = participant.player, player.gamePlayerID != me.id {
+                    _ = opponent(player, in: match)
+                }
+            }
+        }
         return matches.map(\.matchID)
+    }
+
+    private func opponent(_ player: GKPlayer, in match: GKTurnBasedMatch) -> Player {
+        let id = player.scopedIDsArePersistent() ? player.gamePlayerID : "match:\(match.matchID)"
+        center.remember(player, as: id)
+        return Player(player, id: id)
     }
 
     func rematch(_ id: String) async throws -> TurnSnapshot {
@@ -237,20 +264,24 @@ final class GameKitTurns: TurnTransport {
         let data = try await match.loadMatchData()
         try authorize()
         guard match.participants.count == 2,
-              let local = match.participants.first(where: { $0.player?.gamePlayerID == me.id }),
-              let other = match.participants.first(where: { $0 !== local }) else { throw MatchError.invalid }
-        if let opponent = other.player { center.remember(opponent) }
-        matches[match.matchID] = match
-        return TurnSnapshot(id: match.matchID, opponent: other.player.map(Player.init),
-                            mine: match.currentParticipant?.player?.gamePlayerID == me.id,
+              let seat = match.participants.firstIndex(where: { $0.player?.gamePlayerID == me.id })
+        else { throw MatchError.invalid }
+        let local = match.participants[seat]
+        let other = match.participants[1 - seat]
+        let opponent = other.player.map { self.opponent($0, in: match) }
+        let mine = match.currentParticipant?.player?.gamePlayerID == me.id
+        matches[match.matchID] = match.status != .ended && (mine || local.status == .invited) ? match : nil
+        return TurnSnapshot(id: match.matchID, opponent: opponent,
+                            mine: mine,
                             invited: local.status == .invited,
                             declined: local.status == .declined || other.status == .declined,
-                            ended: match.status == .ended, limit: match.matchDataMaximumSize, data: data)
+                            ended: match.status == .ended, limit: match.matchDataMaximumSize, data: data,
+                            localSeat: seat)
     }
 
     func write(_ action: TurnWrite, data: Data, snapshot: TurnSnapshot) async throws {
         try authorize()
-        guard let match = matches[snapshot.id], data.count <= match.matchDataMaximumSize,
+        guard let match = matches.removeValue(forKey: snapshot.id), data.count <= match.matchDataMaximumSize,
               let local = match.participants.first(where: { $0.player?.gamePlayerID == me.id }),
               let other = match.participants.first(where: { $0 !== local }) else { throw MatchError.unavailable }
         switch action {

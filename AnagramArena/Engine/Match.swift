@@ -108,6 +108,7 @@ nonisolated struct MatchPlan: Codable, Equatable, Identifiable, Sendable {
     func checkShape() throws {
         guard versions.format == Versions.current.format else { throw MatchError.incompatible }
         guard config.valid(for: mode), !id.isEmpty, id.utf8.count < 256,
+              (Date.distantPast...Date.distantFuture).contains(created),
               key.utf8.count == config.size, key.utf8.allSatisfy({ (65...90).contains($0) }),
               homes.sorted() == Array(0..<config.size), (0...1).contains(percentile),
               quality.rawValue >= config.minimum.rawValue,
@@ -144,12 +145,15 @@ nonisolated struct Performance: Codable, Equatable, Sendable {
 
     func validate(for plan: MatchPlan, solutions: Set<String>) throws {
         let limit = plan.config.seconds * 1_000
-        guard elapsedMS >= 0, limit == 0 || (forfeited ? elapsedMS <= limit : elapsedMS == limit),
+        guard (Date.distantPast...Date.distantFuture).contains(start),
+              elapsedMS >= 0, limit == 0 || (forfeited ? elapsedMS <= limit : elapsedMS == limit),
               [invalid, repeated, taps].allSatisfy({ (0...100_000_000).contains($0) }),
               words.count <= solutions.count, words.count == found.count else { throw MatchError.invalid }
         var previous = 0
         for hit in words {
-            guard solutions.contains(hit.word), hit.ms >= previous, hit.ms <= elapsedMS,
+            guard (3...plan.config.size).contains(hit.word.utf8.count),
+                  hit.word.utf8.allSatisfy({ (65...90).contains($0) }),
+                  solutions.contains(hit.word), hit.ms >= previous, hit.ms <= elapsedMS,
                   hit.points == plan.points[hit.word.utf8.count] else { throw MatchError.invalid }
             previous = hit.ms
         }

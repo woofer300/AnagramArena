@@ -7,10 +7,12 @@ private final class TestTurnPort: TurnTransport {
     var snapshot = TurnSnapshot(id: "test-ID", opponent: opponent, mine: true, limit: 65_536)
     var writes: [TurnWrite] = []
     var failAfterWrite = false
+    var listed = true
+    var onWrite: ((TurnWrite) throws -> Void)?
 
     func find(friend: Player?) async throws -> TurnSnapshot { snapshot }
     func rematch(_ id: String) async throws -> TurnSnapshot { snapshot }
-    func ids() async throws -> [String] { [snapshot.id] }
+    func ids() async throws -> [String] { listed ? [snapshot.id] : [] }
     func fetch(_ id: String) async throws -> TurnSnapshot { snapshot }
     func accept(_ id: String) async throws -> TurnSnapshot {
         snapshot.invited = false
@@ -19,6 +21,7 @@ private final class TestTurnPort: TurnTransport {
 
     func write(_ action: TurnWrite, data: Data, snapshot: TurnSnapshot) async throws {
         writes.append(action)
+        try onWrite?(action)
         self.snapshot.data = data
         switch action {
         case .save: break
@@ -42,7 +45,8 @@ struct TurnTests {
         #expect(port.writes == [.pass] && initial.phase == .waiting)
         #expect(!initial.canReview && initial.local == nil)
 
-        port.snapshot.opponent = challenger
+        port.snapshot.opponent = Player(id: "other-device", name: challenger.name)
+        port.snapshot.localSeat = 1
         port.snapshot.invited = true
         port.snapshot.mine = true
         let otherStore = MatchStore(container: container, scope: "guest")
@@ -68,6 +72,7 @@ struct TurnTests {
         #expect(port.writes == [.pass, .save, .pass])
 
         port.snapshot.opponent = opponent
+        port.snapshot.localSeat = 0
         port.snapshot.mine = true
         let reply = try await host.refresh(initial.id)
         #expect(reply?.rival == nil && reply?.canReview == false && reply?.opponentPlayed == true)
@@ -78,7 +83,8 @@ struct TurnTests {
         let resolved = try await host.refresh(initial.id)
         #expect(resolved?.outcome == .loss && resolved?.rival == finished)
         #expect(port.writes.last == .end(.loss))
-        port.snapshot.opponent = challenger
+        port.snapshot.opponent = Player(id: "other-device", name: challenger.name)
+        port.snapshot.localSeat = 1
         port.snapshot.mine = false
         let victory = try await guest.refresh(initial.id)
         #expect(victory?.outcome == .win)
@@ -105,6 +111,134 @@ struct TurnTests {
         let secondDevice = Turns(me: challenger, store: elsewhere, transport: port)
         _ = try await turns.claim(quick.id)
         await #expect(throws: MatchError.self) { try await secondDevice.claim(quick.id) }
+    }
+
+    @Test func concurrentRefreshPreservesCloudTapeAndBookmarkDuringPass() async throws {
+        let store = try MatchStore(container: MatchStore.open(inMemory: true), scope: challenger.id)
+        let port = TestTurnPort()
+        let turns = Turns(me: challenger, store: store, transport: port)
+        let (board, rank) = try await BoardLibrary.shared.prepare(.standard)
+        let initial = try await turns.create(friend: nil, config: .standard, board: board, percentile: rank)
+        var (game, _) = try await turns.claim(initial.id)
+        let origin = ContinuousClock.now
+        let date = Date.now
+        let session = PlaySession(board: board, seconds: 60, at: origin, homes: initial.plan.homes, date: date)
+        session.send(.shuffle, at: origin + .seconds(1))
+        session.send(.forfeit, at: origin + .seconds(15))
+        try game.record.begin(at: date)
+        try game.record.finish(session.recording.result)
+        try store.save(game)
+        game.detail.localTape = session.recording.data
+        game.record.bookmark = true
+        game.record.bookmarkDate = .now
+        port.onWrite = { action in
+            #expect(action == .pass)
+            _ = try store.incorporate(game)
+        }
+        async let first = turns.refresh(initial.id)
+        async let second = turns.refresh(initial.id)
+        let results = try await [first, second]
+        #expect(results.allSatisfy { $0?.phase == .waiting && $0?.bookmark == true })
+        #expect(try store.load(initial.id)?.detail.localTape == session.recording.data)
+        #expect(port.writes == [.save, .save, .pass])
+    }
+
+    @Test func publicSeatsSurviveDifferentIdentifiersAndAnUnlistedOutbox() async throws {
+        let container = try MatchStore.open(inMemory: true)
+        let a = MatchStore(container: container, scope: challenger.id)
+        let b = MatchStore(container: container, scope: opponent.id)
+        let port = TestTurnPort()
+        port.snapshot = TurnSnapshot(id: "public", mine: true, limit: 16_384, localSeat: 1)
+        let host = Turns(me: challenger, store: a, transport: port)
+        let guest = Turns(me: opponent, store: b, transport: port)
+        let (board, rank) = try await BoardLibrary.shared.prepare(.standard)
+        let initial = try await host.create(friend: nil, config: .standard, board: board, percentile: rank)
+        var (mine, _) = try await host.claim(initial.id)
+        let duplicate = mine
+        try mine.record.begin()
+        try a.save(mine)
+        var restarted = duplicate
+        try restarted.record.begin(at: .now.addingTimeInterval(1))
+        #expect(throws: MatchError.self) { try a.save(restarted) }
+        try a.recoverUnfinished()
+        port.listed = false
+        let arena = Arena()
+        arena.me = challenger
+        arena.store = a
+        arena.turns = host
+        await arena.sync()
+        #expect(try a.summary(initial.id)?.phase == .waiting)
+        let bytes = try #require(port.snapshot.data)
+        let state = try MatchWire.decode(TurnState.self, from: bytes)
+        #expect(state.host == "1" && state.rounds["1"]?.result.forfeited == true)
+        #expect(state.rounds[challenger.id] == nil)
+        #expect(throws: MatchError.self) { try state.localized(local: opponent.id, opponent: nil, index: 0) }
+
+        port.snapshot.mine = true
+        port.snapshot.localSeat = 0
+        port.snapshot.opponent = Player(id: "only-visible-to-guest", name: challenger.name)
+        let joined = try await guest.create(friend: nil, config: .standard, board: board, percentile: rank)
+        #expect(joined.plan == initial.plan && joined.phase == .ready && joined.opponentPlayed == true)
+        #expect(!joined.canReview && joined.rival == nil && !joined.canDecline)
+        var (theirs, _) = try await guest.claim(initial.id)
+        let result = Performance(start: .now, elapsedMS: 60_000)
+        try theirs.record.begin(at: result.start)
+        try theirs.record.finish(result)
+        try b.save(theirs)
+        let won = try await guest.refresh(initial.id)
+        #expect(won?.outcome == .win && won?.rival?.forfeited == true)
+        port.snapshot.mine = false
+        port.snapshot.localSeat = 1
+        port.snapshot.opponent = Player(id: "only-visible-to-host", name: opponent.name)
+        let lost = try await host.refresh(initial.id)
+        #expect(lost?.outcome == .loss && lost?.rival == result)
+        #expect(port.writes == [.save, .save, .pass, .save, .end(.win)])
+        #expect(try a.records(active: false).count == 1 && b.records(active: false).count == 1)
+    }
+
+    @Test func declineWithoutPayloadAndOutOfTurnResults() async throws {
+        let store = try MatchStore(container: MatchStore.open(inMemory: true), scope: challenger.id)
+        let port = TestTurnPort()
+        let host = Turns(me: challenger, store: store, transport: port)
+        let (board, rank) = try await BoardLibrary.shared.prepare(.standard)
+        let invitation = try await host.create(friend: opponent, config: .standard, board: board, percentile: rank)
+        port.snapshot.mine = true
+        await #expect(throws: MatchError.self) { try await host.claim(invitation.id) }
+        var fake = TurnState(plan: invitation.plan, host: challenger.id, guest: opponent.id)
+        fake.rounds[challenger.id] = SharedRound(result: Performance(start: .now, elapsedMS: 60_000))
+        port.snapshot.data = try fake.packed(limit: port.snapshot.limit)
+        await #expect(throws: MatchError.self) { try await host.refresh(invitation.id) }
+        port.snapshot.data = nil
+        port.snapshot.declined = true
+        let declined = try await host.refresh(invitation.id)
+        #expect(declined?.phase == .declined && declined?.canReview == false)
+        #expect(try store.records(active: true).isEmpty)
+        let career = try await store.career()
+        #expect(career.games.isEmpty && career.competition().record.games == 0)
+    }
+
+    @Test func notificationOpensOnlyTheIntendedOwnersPreview() async throws {
+        let arena = Arena()
+        let store = try MatchStore(container: MatchStore.open(inMemory: true), scope: challenger.id)
+        arena.store = store
+        arena.me = challenger
+        let port = TestTurnPort()
+        let turns = Turns(me: challenger, store: store, transport: port)
+        arena.turns = turns
+        let (board, rank) = try await BoardLibrary.shared.prepare(.standard)
+        let initial = try await turns.create(friend: nil, config: .standard, board: board, percentile: rank)
+        arena.pendingRoute = (challenger.id, initial.id)
+        await arena.sync(initial.id)
+        guard case .menu = arena.screen else { Issue.record("Routed in background"); return }
+        arena.foreground = true
+        arena.pendingRoute = (opponent.id, initial.id)
+        arena.routeIfPossible()
+        guard case .menu = arena.screen else { Issue.record("Routed the wrong account"); return }
+        arena.pendingRoute = (challenger.id, initial.id)
+        arena.routeIfPossible()
+        guard case .turn(let id) = arena.screen else { Issue.record("Expected a turn preview"); return }
+        #expect(id == initial.id && arena.pendingRoute == nil && arena.current == nil)
+        #expect(try store.summary(id)?.started == nil && port.writes == [.save])
     }
 
     @Test func discardBadReplayButNotResults() async throws {

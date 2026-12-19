@@ -35,7 +35,7 @@ struct SetupView: View {
             let compact = height < 680
             VStack(spacing: 0) {
                 HStack {
-                    IconKey(symbol: "chevron.left", label: "Back") { arena.screen = .menu }
+                    IconKey(symbol: "chevron.left", label: "Back", action: arena.home)
                     IconKey(symbol: "questionmark", label: "How to play") { showGuide = true }
                     Spacer()
                     IconKey(symbol: sound ? "speaker.wave.2.fill" : "speaker.slash.fill",

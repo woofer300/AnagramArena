@@ -5,9 +5,9 @@ extension Arena {
     func connect() {
         center.onAccount = { [weak self] player in self?.accountChanged(player) }
         center.onTurn = { [weak self] id, opened in
-            guard let self else { return }
-            if opened { self.pendingRoute = id }
-            Task { await self.sync(id) }
+            guard let self, let owner = self.center.player?.id else { return }
+            if opened { self.pendingRoute = (owner, id) }
+            self.submit(id)
         }
         center.onChallenge = { [weak self] friend, mode in
             guard let self, case .menu = self.screen else { return }
@@ -27,14 +27,14 @@ extension Arena {
         let scope = cloud.profiles.scope(identity.id)
         if identity.id != me.id || scope != store.scope {
             // Don't interrupt a guest round when initial authentication finishes.
-            if me == .guest, identity != .guest, current != nil { return }
+            if me == .guest, identity != .guest, current != nil, cloud.profiles.scope(me.id) == store.scope { return }
             cloud.stop()
             if case .playing(let session) = screen { session.send(.forfeit) }
             live?.cancel()
             live = nil
             turns?.active = false
             turns = nil
-            pendingRoute = nil
+            if pendingRoute?.owner != identity.id { pendingRoute = nil }
             friendProfile = nil
             historyFilter = MatchFilter()
             performanceFilter = MatchFilter()
@@ -45,12 +45,7 @@ extension Arena {
             current = nil
             screen = .menu
             me = identity
-            let newStore = MatchStore(container: store.container, scope: scope)
-            self.store = newStore
-            preferences = Preferences(scope: scope)
-            do { try newStore.recoverUnfinished() } catch { report(error) }
-            reloadRows()
-            retrySaves()
+            restore(MatchStore(container: store.container, scope: scope))
             cloud.request(self)
         }
         me = identity
@@ -78,11 +73,25 @@ extension Arena {
             if turns.active { routeIfPossible() }
         }
         do {
-            let ids: [String]
+            var ids: [String]
             if let id { ids = [id] }
             else {
-                ids = try await turns.transport.ids()
-                networkNote = nil
+                var pending = try turns.store.records(active: true).filter {
+                    $0.plan.mode.isAsync && ($0.phase == .sending || $0.phase == .submitting)
+                }.map(\.id)
+                if let route = pendingRoute, route.owner == me.id, !pending.contains(route.id) {
+                    pending.insert(route.id, at: 0)
+                }
+                var listed: [String] = []
+                do {
+                    listed = try await turns.transport.ids()
+                    if turns.active { networkNote = nil }
+                } catch {
+                    if turns.active { networkNote = error.localizedDescription }
+                }
+                guard turns.active else { return }
+                let outbox = Set(pending)
+                ids = pending + listed.filter { !outbox.contains($0) }
             }
             for key in ids {
                 guard turns.active, !Task.isCancelled else { return }
@@ -101,7 +110,8 @@ extension Arena {
     }
 
     func submit(_ id: String) {
-        Task { await sync(id) }
+        guard let turns else { return }
+        Task { if self.turns === turns, turns.active { await sync(id) } }
     }
 
     func applyUpdate(_ record: MatchRecord) throws {
@@ -123,7 +133,8 @@ extension Arena {
             openLive(Player(invite.sender), invitation: invite)
             return
         }
-        guard let id = pendingRoute, let record = try? store?.summary(id) else { return }
+        guard let route = pendingRoute, route.owner == me.id,
+              let record = try? store?.summary(route.id) else { return }
         pendingRoute = nil
         tab = .home
         open(record)
@@ -147,6 +158,7 @@ extension Arena {
         }
         room.persist = { [weak self] match in self?.resolveLive(match, store: store) }
         room.warning = { [weak self] in self?.feedback(.warning) }
+        cloud.stop()
         live = room
         screen = .lobby(room)
         Task { await room.connect(player: player, invitation: invitation) }

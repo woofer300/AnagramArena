@@ -137,9 +137,13 @@ final class CloudSync {
         let defaults = profiles.defaults
         let cursorKey = "archive.cursor." + owner.zone
         var cursor = defaults.data(forKey: cursorKey)
-        var sendSettings = cursor == nil
-        guard profiles.account == owner.account, profiles.scope(owner.player) == store.scope,
-              store.scope == preferences.scope else { throw MatchError.invalid }
+        func checkOwner() throws {
+            try Task.checkCancellation()
+            guard profiles.account == owner.account, profiles.scope(owner.player) == store.scope,
+                  store.scope == preferences.scope else { throw MatchError.invalid }
+        }
+        try checkOwner()
+        if cursor == nil { preferences.requeueUpload() }
 
         func incorporate(_ items: [CloudItem]) throws {
             for item in items {
@@ -156,10 +160,10 @@ final class CloudSync {
 
         while true {
             let page = try await transport.changes(for: owner, since: cursor)
-            try Task.checkCancellation()
+            try checkOwner()
             if page.recreated {
                 try store.requeueArchive()
-                sendSettings = true
+                preferences.requeueUpload()
             }
             try incorporate(page.items)
             // A crash before the last save replays the page, not a partial
@@ -170,17 +174,16 @@ final class CloudSync {
         }
 
         while true {
-            try Task.checkCancellation()
+            try checkOwner()
             let games = try store.pendingCloud()
             guard games.allSatisfy({ $0.record.me.id == owner.player }) else { throw MatchError.invalid }
             var batch = games.map(CloudItem.game)
-            if sendSettings || preferences.needsUpload { batch.append(.settings(preferences.state)) }
+            if preferences.needsUpload { batch.append(.settings(preferences.state)) }
             if batch.isEmpty { break }
             let saved = try await transport.save(batch, for: owner)
-            try Task.checkCancellation()
+            try checkOwner()
             guard Set(saved.map(\.key)) == Set(batch.map(\.key)) else { throw MatchError.invalid }
             try incorporate(saved)
-            sendSettings = false
         }
     }
 }

@@ -126,8 +126,9 @@ final class MatchStore {
         if let previous = try old?.read() {
             guard previous.plan == record.plan, previous.me.id == record.me.id,
                   previous.local == nil || previous.local == record.local,
-                  previous.started == nil || record.started != nil,
-                  previous.phase != .completed || previous.rival == record.rival
+                  previous.started == nil || previous.started == record.started,
+                  previous.phase != .declined || record.phase == .declined,
+                  previous.phase != .completed || (record.phase == .completed && previous.rival == record.rival)
             else { throw MatchError.invalid }
             if previous.bookmarkDate > record.bookmarkDate {
                 record.bookmark = previous.bookmark
@@ -166,9 +167,9 @@ final class MatchStore {
         return record
     }
 
-    func recoverUnfinished() throws {
-        for record in try records(active: true) where record.phase == .playing ||
-            (record.plan.mode == .live && record.phase == .submitting) {
+    func recoverUnfinished(excluding unsaved: Set<String> = []) throws {
+        for record in try records(active: true) where !unsaved.contains(record.id) &&
+            (record.phase == .playing || (record.plan.mode == .live && record.phase == .submitting)) {
             guard var match = try load(record.id), let start = record.started else { continue }
             if record.local == nil { try match.record.finish(Performance(start: start, forfeited: true)) }
             if record.plan.mode == .live { match.record.phase = .interrupted }

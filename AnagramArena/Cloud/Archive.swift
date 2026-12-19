@@ -115,6 +115,9 @@ nonisolated extension SavedMatch {
         merged.detail.localTape = merged.detail.localTape ?? detail.localTape ?? server.detail.localTape
         if merged.record.rival != nil {
             merged.detail.rivalTape = merged.detail.rivalTape ?? detail.rivalTape ?? server.detail.rivalTape
+            if record.deliveryUnconfirmed == false || server.record.deliveryUnconfirmed == false {
+                merged.record.deliveryUnconfirmed = false
+            }
         }
         let latest = record.bookmarkDate > server.record.bookmarkDate ? record : server.record
         merged.record.bookmark = latest.bookmark

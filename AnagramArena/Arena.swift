@@ -81,6 +81,8 @@ final class Preferences {
         persist(dirty: merged != server)
     }
 
+    func requeueUpload() { persist() }
+
     private func persist(dirty: Bool = true) {
         needsUpload = dirty
         defaults.set(dirty, forKey: key + ".dirty")
@@ -126,7 +128,7 @@ final class Arena {
     var finding = false
     var syncing = false
     var networkNote: String?
-    var pendingRoute: String?
+    var pendingRoute: (owner: String, id: String)?
     var foreground = false
     var badge: Int { activeMatches.count { $0.phase == .ready || $0.phase == .invited } }
     var canSyncArchive: Bool {
@@ -140,9 +142,7 @@ final class Arena {
         guard store == nil else { return }
         do {
             let scope = cloud.profiles.scope(me.id)
-            if scope != preferences.scope { preferences = Preferences(scope: scope) }
-            store = try MatchStore(container: MatchStore.open(), scope: scope)
-            try store?.recoverUnfinished()
+            restore(try MatchStore(container: MatchStore.open(), scope: scope))
             connect()
         } catch { report(error) }
     }
@@ -154,6 +154,7 @@ final class Arena {
 
     func confirm(_ setup: Setup, config: GameConfig, board: Board, percentile: Double) {
         guard foreground else { return }
+        if case .playing = screen { return }
         if setup.mode.isAsync {
             find(setup, config: config, board: board, percentile: percentile)
             return
@@ -180,6 +181,7 @@ final class Arena {
             try match.record.begin(at: date)
             try store.save(match)
         } catch { report(error); return }
+        cloud.stop()
         let plan = game.record.plan
         current = match
         if preferences.haptics { accents += 1 }
@@ -221,6 +223,16 @@ final class Arena {
         }
     }
 
+    func restore(_ store: MatchStore) {
+        self.store = store
+        preferences = Preferences(scope: store.scope)
+        retrySaves()
+        do {
+            try store.recoverUnfinished(excluding: Set(unsaved[store.scope, default: [:]].keys))
+        } catch { report(error) }
+        reloadRows()
+    }
+
     func review(_ record: MatchRecord) async {
         do {
             guard let store, let match = try store.load(record.id), match.record.canReview else { throw MatchError.unavailable }
@@ -240,6 +252,7 @@ final class Arena {
     func resolveLive(_ match: SavedMatch, store: MatchStore) {
         do {
             try store.save(match)
+            unsaved[store.scope]?[match.record.id] = nil
             if self.store === store { try applyUpdate(match.record) }
         } catch {
             unsaved[store.scope, default: [:]][match.record.id] = match

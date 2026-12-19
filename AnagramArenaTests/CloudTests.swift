@@ -9,14 +9,22 @@ private actor MemoryCloud: CloudTransport {
     private var dropReply = false
     private var offline = false
     private var identity: String? = "alice"
+    private var resetZone = false
 
     func accountID() async throws -> String? { identity }
     func switchAccount(_ id: String?) { identity = id }
     func loseNextReply() { dropReply = true }
     func setOffline(_ value: Bool) { offline = value }
+    func recreateZoneAndInterruptUpload() { resetZone = true }
 
     func changes(for owner: CloudOwner, since cursor: Data?) async throws -> CloudPage {
         guard !offline else { throw URLError(.notConnectedToInternet) }
+        if resetZone {
+            history[owner] = []
+            resetZone = false
+            offline = true
+            return CloudPage(items: [], cursor: Data("0".utf8), recreated: true)
+        }
         let items = history[owner, default: []]
         let start = cursor.flatMap { Int(String(decoding: $0, as: UTF8.self)) } ?? 0
         let end = min(items.count, start + 2)
@@ -130,6 +138,26 @@ struct CloudTests {
         #expect(try b.store.summary(id)?.bookmark == false)
         #expect(a.settings.state == b.settings.state && !a.settings.sound && !a.settings.haptics)
         #expect(try b.store.pendingCloud().isEmpty)
+    }
+
+    @Test func recreatedZoneRetainsPendingPreferencesAndGamesAfterFailure() async throws {
+        let cloud = MemoryCloud()
+        let a = try await Device(cloud)
+        let game = try recordedMatch(mode: .solo)
+        try a.store.save(game)
+        a.settings.haptics = false
+        try await a.transfer()
+        await cloud.recreateZoneAndInterruptUpload()
+        await #expect(throws: URLError.self) { try await a.transfer() }
+        let settings = Preferences(defaults: a.defaults, scope: a.store.scope)
+        #expect(settings.needsUpload)
+        #expect(try a.store.pendingCloud() == [game])
+        await cloud.setOffline(false)
+        try await a.sync.transfer(owner: a.owner, store: a.store, preferences: settings)
+        let b = try await Device(cloud)
+        try await b.transfer()
+        #expect(!b.settings.haptics)
+        #expect(try b.store.load(game.record.id) == game)
     }
 
     @Test func pendingCannotOverwriteCompletionOrRemoveTape() throws {

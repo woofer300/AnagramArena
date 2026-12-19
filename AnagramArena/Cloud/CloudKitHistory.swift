@@ -28,9 +28,17 @@ actor CloudKitHistory: CloudTransport {
         let zone = CKRecordZone.ID(zoneName: owner.zone)
         let token = cursor.flatMap { try? NSKeyedUnarchiver.unarchivedObject(ofClass: CKServerChangeToken.self, from: $0) }
         do {
-            return try await fetch(owner, zone: zone, token: token)
-        } catch let error as CKError where error.code == .changeTokenExpired {
-            return try await fetch(owner, zone: zone, token: nil)
+            do {
+                var page = try await fetch(owner, zone: zone, token: token)
+                page.recreated = cursor != nil && token == nil
+                return page
+            } catch let error as CKError where error.code == .changeTokenExpired {
+                // Another device may have recreated this zone. Reconcile the
+                // full local archive, including games no longer on the server.
+                var page = try await fetch(owner, zone: zone, token: nil)
+                page.recreated = true
+                return page
+            }
         } catch let error as CKError where error.code == .zoneNotFound || error.code == .userDeletedZone {
             try await authorize(owner)
             _ = try await database.save(CKRecordZone(zoneID: zone))

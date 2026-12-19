@@ -8,8 +8,14 @@ nonisolated struct LiveProgress: Codable, Equatable, Sendable {
     static let zero = LiveProgress(sequence: 0, score: 0, count: 0)
 
     func follows(_ prior: LiveProgress, plan: MatchPlan) -> Bool {
-        sequence > prior.sequence && score >= prior.score && score <= plan.maximum
-            && count >= prior.count && count <= plan.total && score >= count * 100 && score <= count * 4_200
+        guard sequence > prior.sequence, score > prior.score, score <= plan.maximum,
+              count > prior.count, count <= plan.total else { return false }
+        let added = count - prior.count
+        let points = score - prior.score
+        if added == 1 {
+            return (3...plan.config.size).contains { plan.possible[$0] > 0 && plan.points[$0] == points }
+        }
+        return points.isMultiple(of: 100) && points >= added * 100 && points <= added * plan.points[plan.config.size]
     }
 }
 
@@ -71,6 +77,11 @@ nonisolated struct LivePacket: Codable, Sendable {
         let packet = try JSONDecoder().decode(Self.self, from: data)
         guard data.count <= packet.limit else { throw MatchError.invalid }
         return packet
+    }
+
+    @concurrent
+    static func checkedResult(_ data: Data, plan: MatchPlan, board: Board) async throws -> SharedRound {
+        try MatchWire.decode(SharedRound.self, from: data).checked(plan: plan, board: board)
     }
 
     static func final(id: String, round: SharedRound) throws -> Data {
