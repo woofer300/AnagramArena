@@ -29,6 +29,7 @@ final class ReplayTrack {
     let player: Player
     let steps: [Step]
     let cues: [SoundCue?]
+    let animationEnd: Double
     private let checkpoints: [ReplayFrame]
     private var cached: ReplayFrame
 
@@ -47,6 +48,7 @@ final class ReplayTrack {
         }
         checkpoints = frames
         cues = sounds
+        animationEnd = (max(frame.motion.tilesEnd, frame.motion.feedbackEnd) - origin) / .seconds(1)
     }
 
     func upperIndex(at ms: Int) -> Int {
@@ -82,23 +84,34 @@ final class ReplayTrack {
 final class Playback {
     let tracks: [ReplayTrack]
     let duration: Double
+    private let end: Double
     var playing = false
     var muted = true
     var speed = 1.0
     private(set) var position = 0.0
     private var last = ContinuousClock.now
     var ms: Int { Int((position * 1_000).rounded()) }
+    var playhead: Double {
+        get { min(position, duration) }
+        set { seek(newValue) }
+    }
 
     init(_ match: SavedMatch, board: Board) throws {
         let record = match.record
-        guard let local = record.local, let tape = match.detail.localTape else { throw MatchError.unavailable }
-        var tracks = [try ReplayTrack(plan: record.plan, board: board, player: record.me, result: local, tape: tape)]
+        guard let local = record.local else { throw MatchError.unavailable }
+        var tracks: [ReplayTrack] = []
+        if let tape = match.detail.localTape,
+           let track = try? ReplayTrack(plan: record.plan, board: board, player: record.me, result: local, tape: tape) {
+            tracks.append(track)
+        }
         if let rival = record.rival, let other = record.opponent, let remote = match.detail.rivalTape,
            let track = try? ReplayTrack(plan: record.plan, board: board, player: other, result: rival, tape: remote) {
             tracks.append(track)
         }
+        guard !tracks.isEmpty else { throw MatchError.unavailable }
         self.tracks = tracks
-        duration = max(0.001, tracks.map(\.result.elapsed).max() ?? 0)
+        duration = max(0.001, local.elapsed, record.rival?.elapsed ?? 0)
+        end = max(duration, tracks.map(\.animationEnd).max() ?? 0)
     }
 
     func seek(_ seconds: Double, at time: ContinuousClock.Instant = .now) {
@@ -120,8 +133,8 @@ final class Playback {
         last = time
         // Allow an automatic last submission's feedback to settle on the
         // playback clock while the actual round timer stays at zero.
-        position = min(duration + 1.3, next)
-        if position >= duration + 1.3 { playing = false }
+        position = min(end, next)
+        if position >= end { playing = false }
         return muted ? nil : tracks.first?.sound(from: previous, through: ms)
     }
 }

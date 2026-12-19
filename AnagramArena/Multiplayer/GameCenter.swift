@@ -58,7 +58,11 @@ final class GameCenter: NSObject, GKLocalPlayerListener {
         } else {
             requested = false
             sheet = nil
-            authNote = error?.localizedDescription
+            if let code = (error as? GKError)?.code, [.notAuthenticated, .invalidCredentials, .cancelled].contains(code) {
+                authNote = "If sign-in doesn\u{2019}t open, check Game Center in Settings."
+            } else {
+                authNote = error?.localizedDescription
+            }
         }
         let identity = local.isAuthenticated ? Player(local) : nil
         restricted = local.isAuthenticated && local.isMultiplayerGamingRestricted

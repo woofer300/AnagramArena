@@ -53,9 +53,11 @@ actor BoardLibrary {
         return (try board(for: entry), index.percentile(of: entry.score))
     }
 
-    func validate(_ plan: MatchPlan) throws -> Board {
+    func validate(_ plan: MatchPlan, requireReplay: Bool = true) throws -> Board {
         try plan.checkShape()
-        guard plan.versions == .current else { throw MatchError.incompatible }
+        guard plan.versions.dictionary == Versions.current.dictionary,
+              plan.versions.scoring == Versions.current.scoring,
+              !requireReplay || plan.versions.replay == Versions.current.replay else { throw MatchError.incompatible }
         let index = try index(for: plan.config.size)
         let range = index.eligibleRange(minimum: plan.maximum)
         guard let entry = index.entries[range].prefix(while: { $0.score == plan.maximum })

@@ -97,6 +97,7 @@ struct HomeView: View {
                     active("Your Turn", phases: [.ready])
                     active("Pending Challenges", phases: [.invited, .sending])
                     active("Waiting for Opponent", phases: [.waiting, .submitting])
+                    active("On Another Device", phases: [.claimedElsewhere])
                     if !recent.isEmpty {
                         VStack(spacing: 2) {
                             HStack {
@@ -126,7 +127,7 @@ struct HomeView: View {
         }
         .background { ArenaBackdrop() }
         .task(id: arena.store?.revision) {
-            do { recent = try arena.store?.records(active: false, limit: 5).filter(\.canReview) ?? [] }
+            do { recent = try arena.store?.recent() ?? [] }
             catch { arena.report(error) }
         }
         .sheet(isPresented: $settings) { SettingsView() }
@@ -169,7 +170,8 @@ struct MatchRow: View {
                         Text("\(plan.config.size) letters \u{00b7} \(plan.config.duration) \u{00b7} \(plan.preview) \u{00b7} \(modeLabel)")
                             .font(.arena(14)).foregroundStyle(Ink.secondary)
                         HStack {
-                            Text(record.date, format: .dateTime.year().month(.abbreviated).day().hour().minute())
+                            let date = Date.FormatStyle.dateTime.year().month(.abbreviated).day().hour().minute()
+                            Text(record.date, format: record.archived ? date : date.second())
                             Spacer(minLength: 4)
                             Text(record.status).font(.arenaBold(13))
                                 .foregroundStyle(record.outcome == .loss ? Ink.coral : Ink.mint)

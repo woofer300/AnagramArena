@@ -212,12 +212,10 @@ struct FilterSheet: View {
             }
             do {
                 guard let store = arena.store else { return }
-                var times = Set(durations)
-                for match in try store.records(active: false) + store.records(active: true) {
-                    times.insert(match.plan.config.seconds)
-                    if let opponent = match.opponent { players[opponent.id] = opponent.name }
-                }
-                durations = times.sorted()
+                let options = try await MatchStore.filterOptions(container: store.container, scope: store.scope)
+                guard arena.store === store, !Task.isCancelled else { return }
+                players = options.players
+                durations = options.durations.union(durations).sorted()
             } catch { arena.report(error) }
         }
     }

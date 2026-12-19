@@ -134,4 +134,17 @@ struct MatchTests {
         #expect(throws: MatchError.self) { try Recording.steps(Data([2, 0]), size: 7) }
         #expect(throws: MatchError.self) { try Recording.steps(Data([1, 255]), size: 7) }
     }
+
+    @Test @MainActor func closedInvitationsDoNotCrowdOutRecentGamesOrFilterChoices() async throws {
+        let store = try MatchStore(container: MatchStore.open(inMemory: true), scope: challenger.id)
+        var solo = testMatch(.solo, config: GameConfig(seconds: 44))
+        let date = Date.now.addingTimeInterval(-120)
+        try solo.record.begin(at: date)
+        try solo.record.finish(Performance(start: date, elapsedMS: 44_000))
+        try store.save(solo)
+        for _ in 0..<6 { try store.save(testMatch(phase: .declined)) }
+        #expect(try store.recent() == [solo.record])
+        let choices = try await MatchStore.filterOptions(container: store.container, scope: store.scope)
+        #expect(choices.durations == [44] && choices.players.isEmpty)
+    }
 }

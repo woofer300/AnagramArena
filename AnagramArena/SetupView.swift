@@ -50,8 +50,13 @@ struct SetupView: View {
                 Spacer(minLength: 8)
                 VStack(spacing: 8) {
                     Wordmark(width: width * (compact ? 0.48 : 0.60))
-                    Text(setup.opponent.map { "\(setup.mode.title) \u{00b7} \($0.name)" } ?? setup.mode.title)
-                        .font(.arenaBold(19)).lineLimit(1).minimumScaleFactor(0.75)
+                    VStack(spacing: 0) {
+                        Text(setup.mode.title).font(.arenaBold(19))
+                        if let friend = setup.opponent {
+                            Text(friend.name).font(.arenaBold(17)).foregroundStyle(Ink.mint)
+                                .lineLimit(1).minimumScaleFactor(0.75)
+                        }
+                    }
                 }
                 Spacer(minLength: 20)
                 VStack(spacing: compact ? 12 : 20) {
@@ -207,7 +212,7 @@ struct SetupView: View {
                     }
                 }
                 .buttonStyle(KeyStyle(height: compact ? 60 : 68))
-                .disabled(board == nil)
+                .disabled(board == nil || (setup.mode.isAsync && (arena.finding || arena.turns == nil)))
                 .accessibilityIdentifier("start")
             }
         }

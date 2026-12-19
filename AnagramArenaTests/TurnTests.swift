@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import AnagramArena
 
@@ -109,8 +110,24 @@ struct TurnTests {
         await #expect(throws: MatchError.self) { try await turns.respond(quick.id, accept: false) }
         let elsewhere = try MatchStore(container: MatchStore.open(inMemory: true), scope: "another device")
         let secondDevice = Turns(me: challenger, store: elsewhere, transport: port)
-        _ = try await turns.claim(quick.id)
+        var (claimed, _) = try await turns.claim(quick.id)
         await #expect(throws: MatchError.self) { try await secondDevice.claim(quick.id) }
+        let reserved = try #require(try elsewhere.summary(quick.id))
+        #expect(reserved.phase == .claimedElsewhere && !reserved.canReview && !reserved.canDecline)
+        let arena = Arena()
+        arena.me = challenger
+        arena.store = elsewhere
+        arena.turns = secondDevice
+        arena.reloadRows()
+        #expect(arena.activeMatches == [reserved] && arena.badge == 0)
+        try await render(TurnView(id: quick.id).environment(arena), name: "Reserved turn")
+        let result = Performance(start: .now, elapsedMS: 60_000)
+        try claimed.record.begin(at: result.start)
+        try claimed.record.finish(result)
+        try store.save(claimed)
+        try await turns.refresh(quick.id)
+        let synced = try await secondDevice.refresh(quick.id)
+        #expect(synced?.phase == .waiting && synced?.local == result && synced?.rival == nil)
     }
 
     @Test func concurrentRefreshPreservesCloudTapeAndBookmarkDuringPass() async throws {
@@ -241,6 +258,56 @@ struct TurnTests {
         #expect(try store.summary(id)?.started == nil && port.writes == [.save])
     }
 
+    @Test func separateChallengesAndPrivateWaitingResults() async throws {
+        let arena = Arena()
+        let store = try MatchStore(container: MatchStore.open(inMemory: true), scope: challenger.id)
+        let port = TestTurnPort()
+        let turns = Turns(me: challenger, store: store, transport: port)
+        arena.me = challenger
+        arena.store = store
+        arena.turns = turns
+        let (board, rank) = try await BoardLibrary.shared.prepare(.standard)
+        var accepted: TurnSnapshot?
+        for id in ["played", "accepted", "invited"] {
+            let plan = MatchPlan(id: id, mode: .friend, config: .standard, board: board, percentile: rank)
+            let packet = TurnState(plan: plan, host: opponent.id, guest: challenger.id)
+            port.snapshot = TurnSnapshot(id: id, opponent: opponent, mine: true, invited: true,
+                                         limit: 65_536, data: try packet.packed(limit: 65_536))
+            try await turns.refresh(id)
+            if id == "invited" { continue }
+            try await turns.respond(id, accept: true)
+            if id == "accepted" {
+                accepted = port.snapshot
+                continue
+            }
+            var (match, _) = try await turns.claim(id)
+            let date = Date.now
+            let start = ContinuousClock.now
+            let session = PlaySession(board: board, seconds: 60, at: start, homes: plan.homes, date: date)
+            session.send(.shuffle, at: start + .seconds(60))
+            try match.record.begin(at: date)
+            try match.record.finish(session.recording.result)
+            match.detail.localTape = session.recording.data
+            try store.save(match)
+            try await turns.refresh(id)
+        }
+        arena.reloadRows()
+        #expect(arena.activeMatches.count == 3 && arena.badge == 2)
+        let waiting = try #require(try store.load("played"))
+        #expect(waiting.record.phase == .waiting && waiting.record.canReview && waiting.record.rival == nil)
+        #expect(try store.summary("accepted")?.phase == .ready && store.summary("accepted")?.canDecline == true)
+        #expect(try store.summary("invited")?.canReview == false)
+        try await render(HomeView().environment(arena), name: "Active games", width: 440, height: 860)
+        try await render(TurnView(id: "invited").environment(arena), name: "Friend invitation")
+        try await render(TurnView(id: "accepted").environment(arena), name: "Turn preview")
+        try await render(ResultsView(match: waiting, board: board).environment(arena), name: "Waiting results")
+        await #expect(throws: MatchError.self) { try await turns.respond("accepted", accept: false) }
+        #expect(try store.summary("invited")?.phase == .invited)
+        port.snapshot = try #require(accepted)
+        try await turns.respond("accepted", accept: false)
+        #expect(try store.summary("accepted")?.outcome == nil && store.summary("accepted")?.phase == .declined)
+    }
+
     @Test func discardBadReplayButNotResults() async throws {
         let (board, rank) = try await BoardLibrary.shared.prepare(.standard)
         let plan = MatchPlan(mode: .quick, config: .standard, board: board, percentile: rank)
@@ -254,9 +321,35 @@ struct TurnTests {
         #expect(throws: MatchError.self) { try packet.packed(limit: 10) }
         let (filtered, _) = try await packet.validate(id: plan.id, me: opponent, opponent: challenger)
         #expect(filtered.rounds[challenger.id] == SharedRound(result: score))
+        let result = try JSONSerialization.jsonObject(with: JSONEncoder().encode(score))
+        let damaged = try JSONSerialization.data(withJSONObject: ["result": result, "tape": "not base64!"])
+        #expect(try JSONDecoder().decode(SharedRound.self, from: damaged) == SharedRound(result: score))
         var tampered = score
         tampered.words.append(WordHit(word: "?", points: Int.max, ms: 10))
         packet.rounds[challenger.id] = SharedRound(result: tampered)
         await #expect(throws: MatchError.self) { try await packet.validate(id: plan.id, me: opponent, opponent: challenger) }
+    }
+
+    @Test func completedTurnSurvivesAReplayFormatChange() async throws {
+        let store = MatchStore(container: try MatchStore.open(inMemory: true), scope: challenger.id)
+        let port = TestTurnPort()
+        let turns = Turns(me: challenger, store: store, transport: port)
+        let (board, rank) = try await BoardLibrary.shared.prepare(.standard)
+        var plan = MatchPlan(id: port.snapshot.id, mode: .quick, config: .standard, board: board, percentile: rank)
+        plan.versions.replay += 1
+        var state = TurnState(plan: plan, host: challenger.id, guest: nil)
+        await #expect(throws: MatchError.self) { try await state.validate(id: plan.id, me: challenger, opponent: opponent) }
+
+        let result = Performance(start: .now, elapsedMS: 60_000)
+        let other = Performance(start: .now, elapsedMS: 10_000, forfeited: true)
+        state.rounds[challenger.id] = SharedRound(result: result, tape: Data([2]))
+        state.rounds[opponent.id] = SharedRound(result: other, tape: Data([2]))
+        port.snapshot.data = try state.packed(limit: port.snapshot.limit)
+        port.snapshot.ended = true
+        try await turns.refresh(plan.id)
+        let saved = try #require(try store.load(plan.id))
+        #expect(saved.record.local == result && saved.record.rival == other && saved.record.outcome == .win)
+        #expect(saved.detail.localTape == nil && saved.detail.rivalTape == nil)
+        #expect(saved.detail.solutions == board.solutions && port.writes.isEmpty)
     }
 }

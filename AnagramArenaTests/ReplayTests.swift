@@ -106,6 +106,38 @@ struct ReplayTests {
         #expect(playback.ms == 60_000 && !playback.playing)
     }
 
+    @Test func expiryFeedbackDoesNotAdvanceTheClockOrDelayTheNextSeek() throws {
+        let now = ContinuousClock.now
+        let playback = try Playback(recordedMatch(mode: .solo), board: testBoard)
+        playback.seek(59, at: now)
+        playback.toggle(at: now)
+        _ = playback.tick(at: now + .milliseconds(1_500))
+        #expect(playback.playing && playback.playhead == 60 && playback.ms == 60_500)
+        _ = playback.tick(at: now + .seconds(2))
+        #expect(!playback.playing && playback.playhead == 60)
+        playback.playhead = 0.45
+        #expect(playback.tracks[0].frame(at: playback.ms).round.selection == [4, 3])
+    }
+
+    @Test func partialReplayKeepsTheFullComparisonTimeline() throws {
+        var match = testMatch()
+        let start = ContinuousClock.now
+        let session = PlaySession(board: testBoard, seconds: 60, at: start, homes: match.record.plan.homes)
+        session.send(.forfeit, at: start + .seconds(8))
+        try match.record.begin(at: session.recording.result.start)
+        try match.record.finish(session.recording.result)
+        match.detail.localTape = session.recording.data
+        let rival = Performance(start: .now, elapsedMS: 60_000, words: [WordHit(word: "HOG", points: 100, ms: 45_000)])
+        try match.record.resolve(other: rival, at: rival.finish)
+
+        let playback = try Playback(match, board: testBoard)
+        #expect(playback.duration == 60 && playback.tracks.count == 1)
+        playback.playhead = 45
+        #expect(playback.ms == 45_000 && playback.tracks[0].frame(at: playback.ms).round.end == .forfeited)
+        playback.playhead = 7
+        #expect(playback.tracks[0].frame(at: playback.ms).round.end == nil)
+    }
+
     @Test func historicalAnswersAndVersionHandling() async throws {
         var game = try recordedMatch()
         game.detail.rivalTape = Data([7])
@@ -121,6 +153,20 @@ struct ReplayTests {
             try ReplayTrack(plan: futurePlan, board: board, player: challenger, result: local,
                             tape: game.detail.localTape!)
         }
+    }
+
+    @Test func missingLocalTapePreservesVerifiedRemotePlaybackOnlyAfterResolution() throws {
+        var game = try recordedMatch()
+        game.detail.localTape = nil
+        let playback = try Playback(game, board: testBoard)
+        #expect(playback.tracks.map(\.player) == [opponent])
+        #expect(playback.tracks.first?.frame(at: 60_000).round.score == game.record.rival?.score)
+        game.record.phase = .waiting
+        #expect(throws: MatchError.self) { try Playback(game, board: testBoard) }
+        game.record.phase = .completed
+        game.detail.rivalTape = Data([1, 0, 255])
+        #expect(throws: MatchError.self) { try Playback(game, board: testBoard) }
+        #expect(game.record.outcome == .win)
     }
 
     @Test func filtersPagingAndBookmarks() throws {
@@ -148,5 +194,8 @@ struct ReplayTests {
         try await render(ReplayView(match: game, board: testBoard).environment(arena), name: "Dual replay")
         try await render(ReplayView(match: game, board: testBoard).environment(arena), name: "Large dual replay",
                          width: 440, height: 860)
+        var partial = game
+        partial.detail.localTape = nil
+        try await render(ReplayView(match: partial, board: testBoard).environment(arena), name: "Partial replay")
     }
 }

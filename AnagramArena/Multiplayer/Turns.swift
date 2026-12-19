@@ -150,8 +150,10 @@ final class Turns {
             record.phase = .submitting
         } else if snapshot.invited {
             record.phase = .invited
+        } else if state.claimant == me.id, state.claim != record.claimID {
+            record.phase = .claimedElsewhere
         } else if snapshot.mine, !state.rounds.isEmpty || (state.guest ?? state.host) == me.id,
-                  state.claim == nil || (state.claimant == me.id && state.claim == record.claimID) {
+                  state.claim == nil || state.claimant == me.id {
             record.phase = .ready
         } else {
             record.phase = .waiting

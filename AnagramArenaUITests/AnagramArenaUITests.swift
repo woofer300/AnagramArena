@@ -6,276 +6,319 @@
 //
 
 import Foundation
-import Testing
-import XCUIAutomation
+import XCTest
 
-@Suite(.serialized)
 @MainActor
-struct AnagramArenaUITests {
-    let app = XCUIApplication()
+final class AnagramArenaUITests: XCTestCase {
+    private lazy var app = XCUIApplication()
 
-    private func launch(_ arguments: [String]) throws {
+    override func setUp() {
+        super.setUp()
+        continueAfterFailure = false
+    }
+
+    private func launch(_ arguments: [String]) {
         app.launchArguments = arguments
         app.launch()
-        try #require(app.wait(for: .runningForeground, timeout: 10))
-        try #require(app.buttons["solo"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        XCTAssertTrue(app.buttons["solo"].waitForExistence(timeout: 10))
         app.buttons["solo"].tap()
-        try #require(app.staticTexts["boardPreview"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["boardPreview"].waitForExistence(timeout: 10))
     }
 
     private func snapshot(_ name: String) {
-        Attachment.record(XCUIScreen.main.screenshot().pngRepresentation, named: "\(name).png")
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot(), quality: .original)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     private func bank(_ column: Int) -> XCUIElement {
         app.buttons["bank.\(column)"]
     }
 
-    @Test func practiceAnswersAndReplay() throws {
-        defer { app.terminate() }
-        try launch(["-letters", "8", "-seconds", "0", "-minimum", "99"])
+    func testPracticeAnswersAndReplay() {
+        launch(["-letters", "8", "-seconds", "0", "-minimum", "99"])
         let buttons = app.buttons
         snapshot("Eight-letter setup")
         buttons["start"].tap()
-        try #require(bank(7).waitForExistence(timeout: 3))
+        XCTAssertTrue(bank(7).waitForExistence(timeout: 3))
         let original = (0..<8).map { bank($0).label.prefix(1) }.sorted()
         for index in 0..<8 {
-            #expect(bank(index).isHittable)
+            XCTAssertTrue(bank(index).isHittable)
         }
-        #expect(!buttons["submit"].isEnabled)
+        XCTAssertFalse(buttons["submit"].isEnabled)
         snapshot("Practice")
         for index in [0, 7, 3] { bank(index).tap() }
-        try #require(buttons["word.2"].exists)
-        #expect(buttons["submit"].isEnabled)
+        XCTAssertTrue(buttons["word.2"].exists)
+        XCTAssertTrue(buttons["submit"].isEnabled)
         snapshot("Selected")
         buttons["word.1"].tap()
-        #expect(!buttons["submit"].isEnabled)
-        #expect(bank(7).exists)
+        XCTAssertFalse(buttons["submit"].isEnabled)
+        XCTAssertTrue(bank(7).exists)
         buttons["shuffle"].tap()
-        #expect(!buttons["word.0"].exists)
+        XCTAssertFalse(buttons["word.0"].exists)
         buttons["finish"].tap()
-        try #require(buttons["answers"].waitForExistence(timeout: 3))
+        XCTAssertTrue(buttons["answers"].waitForExistence(timeout: 3))
         buttons["answers"].tap()
-        try #require(buttons["filter.Missed"].waitForExistence(timeout: 5))
+        XCTAssertTrue(buttons["filter.Missed"].waitForExistence(timeout: 5))
         buttons["filter.Missed"].tap()
         let first = app.descendants(matching: .any).matching(identifier: "answerWord").firstMatch
-        try #require(first.waitForExistence(timeout: 3))
+        XCTAssertTrue(first.waitForExistence(timeout: 3))
         let word = first.label
-        try #require(word.count == 8 && !word.contains("*"))
+        XCTAssertEqual(word.count, 8)
+        XCTAssertFalse(word.contains("*"))
         snapshot("Missed words")
         app.scrollViews["solutions"].swipeUp()
-        #expect(!first.isHittable || first.label != word)
+        XCTAssertTrue(!first.isHittable || first.label != word)
         buttons["closeAnswers"].tap()
-        try #require(buttons["closeAnswers"].waitForNonExistence(timeout: 4))
+        XCTAssertTrue(buttons["closeAnswers"].waitForNonExistence(timeout: 4))
         buttons["replay"].tap()
-        try #require(bank(7).waitForExistence(timeout: 3))
+        XCTAssertTrue(bank(7).waitForExistence(timeout: 3))
         let replay = (0..<8).map { bank($0).label.prefix(1) }.sorted()
-        #expect(replay == original)
+        XCTAssertEqual(replay, original)
 
         // Play a word taken from the actual Answers sheet, not a seeded fixture.
         for letter in word {
             let tile = buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'bank.' AND label BEGINSWITH %@",
                                                     String(letter))).firstMatch
-            try #require(tile.exists)
+            XCTAssertTrue(tile.exists)
             tile.tap()
         }
         buttons["submit"].tap()
         snapshot("Submission")
-        #expect(app.staticTexts["wordCount"].label == "1 word found")
-        #expect(!buttons["submit"].isEnabled)
+        XCTAssertEqual(app.staticTexts["wordCount"].label, "1 word found")
+        XCTAssertFalse(buttons["submit"].isEnabled)
         buttons["finish"].tap()
-        try #require(app.staticTexts["finalScore"].waitForExistence(timeout: 3))
-        #expect(app.staticTexts["finalScore"].label == 4_200.formatted())
+        XCTAssertTrue(app.staticTexts["finalScore"].waitForExistence(timeout: 3))
+        XCTAssertEqual(app.staticTexts["finalScore"].label, 4_200.formatted())
         snapshot("Scored results")
         buttons["answers"].tap()
         buttons["filter.Found"].tap()
-        #expect(first.label == word)
+        XCTAssertEqual(first.label, word)
         buttons["closeAnswers"].tap()
         buttons["newBoard"].tap()
-        try #require(bank(7).waitForExistence(timeout: 3))
-        #expect(app.staticTexts["wordCount"].label == "0 words found")
+        XCTAssertTrue(bank(7).waitForExistence(timeout: 3))
+        XCTAssertEqual(app.staticTexts["wordCount"].label, "0 words found")
         buttons["finish"].tap()
         buttons["home"].tap()
-        #expect(buttons["solo"].waitForExistence(timeout: 3))
+        XCTAssertTrue(buttons["solo"].waitForExistence(timeout: 3))
     }
 
-    @Test func customTimedRound() throws {
-        defer { app.terminate() }
-        try launch(["-letters", "7", "-minimum", "97", "-seconds", "60"])
+    func testCustomTimedRound() {
+        launch(["-letters", "7", "-minimum", "97", "-seconds", "60"])
         let buttons = app.buttons
         let preview = app.staticTexts["boardPreview"].label
         buttons["time.60"].tap()
         buttons["time.custom"].tap()
         let field = app.textFields["secondsInput"]
-        try #require(field.waitForExistence(timeout: 3))
-        #expect(!buttons["setTime"].isEnabled)
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertFalse(buttons["setTime"].isEnabled)
         field.tap()
         field.typeText("5")
         snapshot("Custom time")
         buttons["setTime"].tap()
-        #expect(app.staticTexts["boardPreview"].label == preview)
+        XCTAssertEqual(app.staticTexts["boardPreview"].label, preview)
         snapshot("Seven-letter setup")
         buttons["start"].tap()
-        try #require(bank(6).waitForExistence(timeout: 2))
-        #expect(!bank(7).exists)
-        #expect(app.staticTexts["timer"].exists)
+        XCTAssertTrue(bank(6).waitForExistence(timeout: 2))
+        XCTAssertFalse(bank(7).exists)
+        XCTAssertTrue(app.staticTexts["timer"].exists)
         snapshot("Timed play")
         bank(0).tap()
         bank(1).tap()
-        #expect(!buttons["submit"].isEnabled)
-        try #require(app.staticTexts["timer"].wait(for: \.label, toEqual: "00:00", timeout: 6))
+        XCTAssertFalse(buttons["submit"].isEnabled)
+        XCTAssertTrue(app.staticTexts["timer"].wait(for: \.label, toEqual: "00:00", timeout: 6))
         snapshot("Time up")
-        try #require(buttons["answers"].waitForExistence(timeout: 4))
-        try #require(app.staticTexts["timer"].waitForNonExistence(timeout: 2))
-        #expect(app.staticTexts["finalScore"].label == "0")
+        XCTAssertTrue(buttons["answers"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["timer"].waitForNonExistence(timeout: 2))
+        XCTAssertEqual(app.staticTexts["finalScore"].label, "0")
         snapshot("Timed results")
         buttons["answers"].tap()
-        try #require(buttons["filter.Missed"].waitForExistence(timeout: 5))
+        XCTAssertTrue(buttons["filter.Missed"].waitForExistence(timeout: 5))
         buttons["closeAnswers"].tap()
-        try #require(buttons["closeAnswers"].waitForNonExistence(timeout: 4))
+        XCTAssertTrue(buttons["closeAnswers"].waitForNonExistence(timeout: 4))
+        buttons["watchReplay"].tap()
+        XCTAssertTrue(buttons["playPause"].waitForExistence(timeout: 4))
+        buttons["Forward five seconds"].tap()
+        XCTAssertEqual(app.sliders["Playback position"].normalizedSliderPosition, 1)
+        XCTAssertTrue(app.staticTexts["Finished"].exists)
+        snapshot("Timed replay")
+        buttons["closeReplay"].tap()
+        XCTAssertTrue(buttons["replay"].waitForExistence(timeout: 4))
         buttons["replay"].tap()
-        try #require(app.staticTexts["timer"].waitForExistence(timeout: 4))
-        #expect(app.staticTexts["wordCount"].label == "0 words found")
-        #expect(!buttons["submit"].isEnabled)
-        #expect(app.staticTexts["timer"].label != "00:00")
+        XCTAssertTrue(app.staticTexts["timer"].waitForExistence(timeout: 4))
+        XCTAssertEqual(app.staticTexts["wordCount"].label, "0 words found")
+        XCTAssertFalse(buttons["submit"].isEnabled)
+        XCTAssertNotEqual(app.staticTexts["timer"].label, "00:00")
     }
 
-    @Test func preferencesAndBoardConstraints() throws {
-        defer { app.terminate() }
-        try launch([])
+    func testPreferencesAndBoardConstraints() throws {
+        launch([])
         let buttons = app.buttons
         let sound = buttons["sound"]
         let haptics = buttons["haptics"]
-        let originalSound = try #require(sound.value as? String)
-        let originalHaptics = try #require(haptics.value as? String)
+        let originalSound = try XCTUnwrap(sound.value as? String)
+        let originalHaptics = try XCTUnwrap(haptics.value as? String)
         let preview = app.staticTexts["boardPreview"]
         let initial = preview.label
         sound.tap()
-        #expect(sound.value as? String != originalSound)
-        #expect(haptics.value as? String == originalHaptics)
+        XCTAssertNotEqual(sound.value as? String, originalSound)
+        XCTAssertEqual(haptics.value as? String, originalHaptics)
         haptics.tap()
-        #expect(haptics.value as? String != originalHaptics)
+        XCTAssertNotEqual(haptics.value as? String, originalHaptics)
         buttons["time.90"].tap()
-        #expect(preview.label == initial)
+        XCTAssertEqual(preview.label, initial)
 
         buttons["quality.99"].tap()
         for size in 6...8 {
             buttons["size.\(size)"].tap()
-            try #require(preview.waitForExistence(timeout: 5))
-            #expect(app.staticTexts["threshold"].label == "Elite")
+            XCTAssertTrue(preview.waitForExistence(timeout: 5))
+            XCTAssertEqual(app.staticTexts["threshold"].label, "Elite")
         }
         snapshot("Elite setup")
         app.terminate()
-        try launch([])
-        #expect(buttons["size.8"].isSelected && buttons["time.90"].isSelected)
-        #expect(app.staticTexts["threshold"].label == "Elite")
-        #expect(sound.value as? String != originalSound)
-        #expect(haptics.value as? String != originalHaptics)
+        launch([])
+        XCTAssertTrue(buttons["size.8"].isSelected && buttons["time.90"].isSelected)
+        XCTAssertEqual(app.staticTexts["threshold"].label, "Elite")
+        XCTAssertNotEqual(sound.value as? String, originalSound)
+        XCTAssertNotEqual(haptics.value as? String, originalHaptics)
         sound.tap()
         haptics.tap()
         buttons["quality.0"].tap()
         buttons["size.7"].tap()
         buttons["time.60"].tap()
-        #expect(app.staticTexts["threshold"].label == "Any")
+        XCTAssertEqual(app.staticTexts["threshold"].label, "Any")
         buttons["quality.97"].tap()
-        try #require(preview.waitForExistence(timeout: 4))
+        XCTAssertTrue(preview.waitForExistence(timeout: 4))
         snapshot("Default setup")
         buttons["How to play"].tap()
-        try #require(buttons["Done"].waitForExistence(timeout: 3))
+        XCTAssertTrue(buttons["Done"].waitForExistence(timeout: 3))
         snapshot("How to play")
         buttons["Done"].tap()
     }
 
-    @Test(arguments: [0, 60])
-    func backgroundEndsRoundOnReturn(seconds: Int) throws {
-        defer { app.terminate() }
-        try launch(["-seconds", String(seconds), "-letters", "6", "-minimum", "0"])
+    func testBackgroundEndsPractice() { backgroundEndsRoundOnReturn(seconds: 0) }
+    func testBackgroundEndsTimedRound() { backgroundEndsRoundOnReturn(seconds: 60) }
+
+    private func backgroundEndsRoundOnReturn(seconds: Int) {
+        launch(["-seconds", String(seconds), "-letters", "6", "-minimum", "0"])
         app.buttons["start"].tap()
-        try #require(bank(5).waitForExistence(timeout: 3))
+        XCTAssertTrue(bank(5).waitForExistence(timeout: 3))
         bank(0).tap()
         XCUIDevice.shared.press(.home)
-        try #require(app.wait(for: .runningBackground, timeout: 3))
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 3))
         app.activate()
-        try #require(app.staticTexts["finalScore"].waitForExistence(timeout: 3))
-        #expect(app.staticTexts["finalScore"].label == "0")
-        #expect(app.buttons["replay"].exists)
-        #expect(!app.buttons["finish"].exists)
-        #expect(!app.staticTexts["timer"].exists)
+        XCTAssertTrue(app.staticTexts["finalScore"].waitForExistence(timeout: 3))
+        XCTAssertEqual(app.staticTexts["finalScore"].label, "0")
+        XCTAssertTrue(app.buttons["replay"].exists)
+        XCTAssertFalse(app.buttons["finish"].exists)
+        XCTAssertFalse(app.staticTexts["timer"].exists)
     }
 
-    @Test func interactiveReplayAndBookmark() throws {
-        defer { app.terminate() }
-        try launch(["-letters", "7", "-seconds", "0", "-minimum", "97"])
+    func testInteractiveReplay() {
+        launch(["-letters", "7", "-seconds", "0", "-minimum", "97"])
         let buttons = app.buttons
         buttons["start"].tap()
-        try #require(bank(0).waitForExistence(timeout: 4))
+        XCTAssertTrue(bank(0).waitForExistence(timeout: 4))
         bank(0).tap()
         bank(1).tap()
         buttons["shuffle"].tap()
         buttons["finish"].tap()
-        try #require(buttons["watchReplay"].waitForExistence(timeout: 4))
-        buttons["bookmark"].tap()
-        #expect(buttons["bookmark"].isSelected)
+        XCTAssertTrue(buttons["watchReplay"].waitForExistence(timeout: 4))
         buttons["watchReplay"].tap()
-        try #require(buttons["playPause"].waitForExistence(timeout: 4))
+        XCTAssertTrue(buttons["playPause"].waitForExistence(timeout: 4))
         snapshot("Solo replay")
+        let timeline = app.sliders["Playback position"]
+        XCTAssertTrue(timeline.waitForExistence(timeout: 3))
+        timeline.adjust(toNormalizedSliderPosition: 0.5)
+        snapshot("Scrubbed replay")
+        XCTAssertEqual(timeline.normalizedSliderPosition, 0.5, accuracy: 0.1)
+        buttons["Back five seconds"].tap()
+        XCTAssertLessThan(timeline.normalizedSliderPosition, 0.5)
         buttons["playPause"].tap()
         buttons["closeReplay"].tap()
-        try #require(buttons["home"].waitForExistence(timeout: 4))
-        buttons["home"].tap()
-        try #require(buttons["matchRow"].firstMatch.waitForExistence(timeout: 5))
-        buttons["matchRow"].firstMatch.tap()
-        try #require(buttons["bookmark"].waitForExistence(timeout: 4))
-        #expect(buttons["bookmark"].isSelected)
-        buttons["bookmark"].tap()
-        #expect(!buttons["bookmark"].isSelected)
+        XCTAssertTrue(buttons["home"].waitForExistence(timeout: 4))
     }
 
-    @Test func careerNavigation() throws {
-        defer { app.terminate() }
-        try launch(["-letters", "7", "-seconds", "0", "-minimum", "97"])
+    func testBookmarkFromFilteredHistory() {
+        launch(["-letters", "7", "-seconds", "0", "-minimum", "97"])
         let buttons = app.buttons
         buttons["start"].tap()
-        try #require(buttons["finish"].waitForExistence(timeout: 4))
+        XCTAssertTrue(buttons["finish"].waitForExistence(timeout: 4))
         buttons["finish"].tap()
-        try #require(buttons["home"].waitForExistence(timeout: 4))
+        XCTAssertTrue(buttons["bookmark"].waitForExistence(timeout: 4))
+        buttons["bookmark"].tap()
+        XCTAssertTrue(buttons["bookmark"].isSelected)
         buttons["home"].tap()
-        try #require(buttons["See all"].waitForExistence(timeout: 5))
+        XCTAssertTrue(buttons["matchRow"].firstMatch.waitForExistence(timeout: 5))
+        buttons["See all"].tap()
+        XCTAssertTrue(buttons["Bookmarked games"].waitForExistence(timeout: 4))
+        buttons["Bookmarked games"].tap()
+        XCTAssertTrue(buttons["matchRow"].firstMatch.waitForExistence(timeout: 4))
+        snapshot("Bookmarked history")
+        buttons["matchRow"].firstMatch.tap()
+        XCTAssertTrue(buttons["bookmark"].waitForExistence(timeout: 4))
+        XCTAssertTrue(buttons["bookmark"].isSelected)
+        buttons["home"].tap()
+        XCTAssertTrue(buttons["Bookmarked games"].waitForExistence(timeout: 4))
+        XCTAssertTrue(buttons["Bookmarked games"].isSelected)
+        let bookmark = buttons["bookmark"].firstMatch
+        XCTAssertTrue(bookmark.waitForExistence(timeout: 4))
+        XCTAssertTrue(bookmark.isSelected)
+        bookmark.tap()
+        buttons["Bookmarked games"].tap()
+        XCTAssertTrue(buttons["matchRow"].firstMatch.waitForExistence(timeout: 4))
+        XCTAssertFalse(buttons["Bookmarked games"].isSelected)
+        XCTAssertFalse(buttons["bookmark"].firstMatch.isSelected)
+    }
+
+    func testCareerNavigation() {
+        launch(["-letters", "7", "-seconds", "0", "-minimum", "97"])
+        let buttons = app.buttons
+        buttons["start"].tap()
+        XCTAssertTrue(buttons["finish"].waitForExistence(timeout: 4))
+        buttons["finish"].tap()
+        XCTAssertTrue(buttons["home"].waitForExistence(timeout: 4))
+        buttons["home"].tap()
+        XCTAssertTrue(buttons["See all"].waitForExistence(timeout: 5))
         snapshot("Home")
         buttons["See all"].tap()
-        try #require(buttons["History filters"].waitForExistence(timeout: 4))
+        XCTAssertTrue(buttons["History filters"].waitForExistence(timeout: 4))
         snapshot("Game history")
         buttons["History filters"].tap()
-        try #require(buttons["Done"].waitForExistence(timeout: 3))
+        XCTAssertTrue(buttons["Done"].waitForExistence(timeout: 3))
         snapshot("History filters")
         buttons["Done"].tap()
         buttons["Overview"].tap()
-        try #require(app.staticTexts["Unique words"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["Unique words"].waitForExistence(timeout: 4))
         snapshot("Career overview")
         buttons["Performance"].tap()
-        try #require(app.staticTexts["Average score"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Average score"].waitForExistence(timeout: 5))
         snapshot("Career performance")
         app.swipeUp()
         snapshot("Speed and accuracy")
         app.swipeUp()
         snapshot("Distribution")
+        app.swipeUp()
+        XCTAssertTrue(app.staticTexts["Average round"].isHittable)
+        snapshot("Round progression")
     }
 
-    @Test func settingsAndOfflineAccess() throws {
-        defer { app.terminate() }
+    func testSettingsAndOfflineAccess() {
         app.launch()
         let buttons = app.buttons
-        try #require(buttons["Settings"].waitForExistence(timeout: 10))
+        XCTAssertTrue(buttons["Settings"].waitForExistence(timeout: 10))
         buttons["Settings"].tap()
-        try #require(app.staticTexts["iCloud"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["iCloud"].waitForExistence(timeout: 3))
         snapshot("Settings")
         buttons["Done"].tap()
-        try #require(buttons["solo"].waitForExistence(timeout: 4))
+        XCTAssertTrue(buttons["solo"].waitForExistence(timeout: 4))
         buttons["Play Online"].tap()
-        try #require(buttons["Back"].waitForExistence(timeout: 4))
+        XCTAssertTrue(buttons["Back"].waitForExistence(timeout: 4))
         snapshot("Online access")
         buttons["Back"].tap()
         buttons["solo"].tap()
-        try #require(buttons["start"].waitForExistence(timeout: 6))
+        XCTAssertTrue(buttons["start"].waitForExistence(timeout: 6))
     }
 }

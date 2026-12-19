@@ -185,6 +185,20 @@ struct CloudTests {
         #expect(throws: MatchError.self) { try damaged.checkedArchive(playerID: challenger.id) }
     }
 
+    @Test func unreadableRecordingPreservesAnswersAndOtherPlayer() throws {
+        let saved = try recordedMatch()
+        let fields: [String: Any] = [
+            "solutions": Array(saved.detail.solutions),
+            "localTape": "unreadable",
+            "rivalTape": try #require(saved.detail.rivalTape)
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: fields, format: .binary, options: 0)
+        let detail = try PropertyListDecoder().decode(MatchDetail.self, from: data)
+        let game = try SavedMatch(record: saved.record, detail: detail).checkedArchive(playerID: challenger.id)
+        #expect(game.record.outcome == .win && game.detail.solutions == saved.detail.solutions)
+        #expect(game.detail.localTape == nil && game.detail.rivalTape == saved.detail.rivalTape)
+    }
+
     @Test func privateProfilesAndAccountChanges() async throws {
         let cloud = MemoryCloud()
         let a = try await Device(cloud)

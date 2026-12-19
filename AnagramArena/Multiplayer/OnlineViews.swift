@@ -45,8 +45,6 @@ struct AccountAccess: View {
                 if let note = center.authNote {
                     Text(note).font(.arena(15)).multilineTextAlignment(.center)
                         .foregroundStyle(Ink.secondary).padding(.top)
-                    Text("Check Game Center in Settings and try again.")
-                        .font(.arena(15)).foregroundStyle(Ink.secondary)
                 }
             }
         }
@@ -225,6 +223,7 @@ extension MatchRecord {
         switch phase {
         case .sending: "Sending"
         case .ready: "Your turn"
+        case .claimedElsewhere: "In progress"
         case .invited: "Invitation"
         case .playing: "Playing"
         case .submitting: "Sending result"
@@ -243,26 +242,39 @@ struct TurnView: View {
 
     var body: some View {
         let record = arena.activeMatches.first { $0.id == id }
-        VStack(spacing: 18) {
+        VStack(spacing: 0) {
             HStack {
                 IconKey(symbol: "chevron.left", label: "Back", action: arena.home)
                 Spacer()
             }
-            Spacer()
+            ScrollView {
+                preview(record)
+            }
+            .defaultScrollAnchor(.center, for: .alignment)
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .padding(20).frame(maxWidth: 500)
+    }
+
+    private func preview(_ record: MatchRecord?) -> some View {
+        VStack(spacing: 14) {
             if let record {
                 let plan = record.plan
                 ArenaCaption(text: plan.mode.title)
                 Avatar(player: record.opponent, size: 86)
-                Text(record.opponent?.name ?? "Online opponent").font(.arenaBold(28)).lineLimit(2)
+                Text(record.opponent?.name ?? "Online opponent").font(.arenaBold(28)).minimumScaleFactor(0.75)
                 Text("\(plan.config.size) letters  \u{00b7}  \(plan.config.duration)  \u{00b7}  \(plan.preview)")
                     .font(.arenaBold(19)).foregroundStyle(Ink.lime)
-                Text("\(plan.config.minimum.preset)  \u{00b7}  \(plan.created.formatted(date: .abbreviated, time: .shortened))")
+                Text("\(plan.config.minimum.preset)  \u{00b7}  \(plan.created.formatted(date: .abbreviated, time: .standard))")
                     .font(.arena(15)).foregroundStyle(Ink.secondary)
-                Text(message(record)).font(.arena(17)).multilineTextAlignment(.center)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                Text(message(record)).font(.arena(17))
                 if let note = arena.networkNote {
-                    Text(note).font(.arena(14)).foregroundStyle(Ink.coral).lineLimit(3)
+                    Text(note).font(.arena(14)).foregroundStyle(Ink.coral)
                 }
-                if busy {
+                if arena.turns == nil {
+                    Text("Reconnect to Game Center to continue.").font(.arena(16)).foregroundStyle(Ink.mint)
+                } else if busy {
                     ProgressView().frame(height: 56)
                 } else {
                     actions(record)
@@ -270,13 +282,17 @@ struct TurnView: View {
             } else {
                 EmptyMessage(symbol: "clock", title: "Match closed", detail: "This challenge is no longer active.")
             }
-            Spacer()
         }
-        .padding(20).frame(maxWidth: 500)
+        .multilineTextAlignment(.center)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
     }
 
     private func message(_ record: MatchRecord) -> String {
         if record.phase == .sending { return "The challenge is saved. Reconnect to finish sending it." }
+        if record.phase == .claimedElsewhere {
+            return "This turn is reserved on another device. Open Anagram Arena there to finish or send your round."
+        }
         if record.phase == .waiting { return "We\u{2019}ll let you know when it\u{2019}s your turn." }
         let state = record.opponentPlayed == true ? "Your opponent has played." : "Your opponent hasn\u{2019}t played yet."
         return state + " You get one attempt. Leaving the app during play forfeits your round."

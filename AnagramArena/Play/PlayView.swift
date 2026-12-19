@@ -144,13 +144,19 @@ struct PlayView: View {
                 .foregroundStyle(Ink.secondary)
                 .accessibilityIdentifier("wordCount")
             if mode == .live, let live {
-                HStack(spacing: 9) {
-                    Text(live.connectionLabel ?? live.friend.name).lineLimit(1).minimumScaleFactor(0.76)
+                let name = Text(live.connectionLabel ?? live.friend.name)
+                let totals = HStack(spacing: 9) {
                     Text("\(live.progress.score.formatted()) pts").font(.numerals(19))
-                    Text("\(live.progress.count) words")
+                    Text(live.progress.count == 1 ? "1 word" : "\(live.progress.count) words")
                 }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 9) { name; totals }
+                    VStack(spacing: 0) { name; totals }
+                }
+                .lineLimit(1).minimumScaleFactor(0.76)
                 .foregroundStyle(Ink.mint)
                 .font(.arenaBold(16))
+                .frame(height: 44)
                 .padding(.top, compact ? 4 : 14)
                 .padding(.horizontal, 18)
             }

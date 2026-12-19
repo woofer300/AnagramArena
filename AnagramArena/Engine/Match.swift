@@ -173,7 +173,7 @@ nonisolated enum Outcome: String, Codable, CaseIterable, Sendable {
 }
 
 nonisolated enum MatchPhase: String, Codable, Sendable {
-    case sending, invited, ready, playing, submitting, waiting, completed, declined, interrupted
+    case sending, invited, ready, claimedElsewhere, playing, submitting, waiting, completed, declined, interrupted
 }
 
 /// Always from the device owner's perspective. Never expose the other round to
@@ -248,6 +248,15 @@ nonisolated struct MatchDetail: Codable, Equatable, Sendable {
     let solutions: Set<String>
     var localTape: Data?
     var rivalTape: Data?
+}
+
+nonisolated extension MatchDetail {
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        solutions = try fields.decode(Set<String>.self, forKey: .solutions)
+        localTape = try? fields.decode(Data.self, forKey: .localTape)
+        rivalTape = try? fields.decode(Data.self, forKey: .rivalTape)
+    }
 }
 
 nonisolated struct SavedMatch: Codable, Equatable, Sendable {

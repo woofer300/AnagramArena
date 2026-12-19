@@ -142,7 +142,8 @@ struct PerformanceView: View {
             .frame(height: 144)
             .padding(.vertical, 14)
             ForEach(report.lengths) { item in
-                Expandable(title: "\(item.id) letters \u{00b7} \(item.found.formatted()) words") {
+                let count = item.found == 1 ? "1 word" : "\(item.found.formatted()) words"
+                Expandable(title: "\(item.id) letters \u{00b7} \(count)") {
                     StatRow("Average per game", StatText.number(item.average, places: 2))
                     StatRow("Share of points", StatText.percent(item.scoreShare))
                     StatRow("Available words found", StatText.percent(item.completion))
@@ -160,9 +161,17 @@ struct PerformanceView: View {
                     .foregroundStyle(Ink.lime)
             }
             .chartYScale(domain: 0...max(100, report.averageScore ?? 0))
-            .chartXAxis { AxisMarks(format: .percent, values: [0.0, 0.25, 0.5, 0.75, 1.0]) }
+            .chartXScale(domain: 0...1)
+            .chartXAxis {
+                AxisMarks(values: [0.0, 0.25, 0.5, 0.75, 1.0]) { axis in
+                    AxisGridLine()
+                    if let fraction = axis.as(Double.self) {
+                        let anchor: UnitPoint = fraction == 0 ? .topLeading : fraction == 1 ? .topTrailing : .top
+                        AxisValueLabel(anchor: anchor) { Text(fraction, format: .percent) }
+                    }
+                }
+            }
             .chartYAxis { AxisMarks(position: .leading) }
-            .padding(.trailing, 18)
             .frame(height: 170)
             .padding(.vertical, 12)
         }

@@ -18,15 +18,17 @@ colors, drawing a second kind of key or adding a separate animation system.
 
 - Setup: [Elite with sound and haptics off](docs/design/home-maximum.png), [Custom time](docs/design/custom-time.png), [How to play](docs/design/how-to-play.png).
 - Play: [Eight-letter practice with three tiles selected](docs/design/play-practice.png), [successful submission during score count-up](docs/design/play-feedback.png), [automatic submission at zero](docs/design/play-time-up.png).
-- [Compact live HUD](docs/design/live-play.png) is a simulator-hosted test rendering with a deliberately long nickname, not a Game Center session.
+- Asynchronous play: [turn preview](docs/design/turn-preview.png), [turn claimed on another device](docs/design/reserved-turn.png) and [waiting for a result](docs/design/waiting-results.png).
+- Live play: [friend setup](docs/design/live-setup.png), [countdown](docs/design/live-countdown.png) and [compact live HUD](docs/design/live-play.png). Setup and play intentionally use a long nickname.
 - Results: [No words scored](docs/design/results-empty.png). Answers remains available.
-- Watch: [Single replay](docs/design/replay.png), [two-player replay](docs/design/replay-dual.png), [comparison](docs/design/comparison.png). The multiplayer examples use fixtures in the test target only.
-- Career: [Overview](docs/design/career.png), [performance trends](docs/design/performance.png), [history](docs/design/history.png) and [rivalry](docs/design/rivalry.png) are populated simulator test renders.
+- Watch: [Finished solo replay](docs/design/replay.png), [two-player replay](docs/design/replay-dual.png), [one available recording](docs/design/replay-partial.png) and [comparison](docs/design/comparison.png).
+- Career: [Overview](docs/design/career.png), [performance trends](docs/design/performance.png), [average round](docs/design/progression.png), [history](docs/design/history.png) and [rivalry](docs/design/rivalry.png).
 - [Settings](docs/design/settings.png) keeps private sync status and retry beside account and gameplay preferences.
 
 These are full-resolution iOS 27.3 Simulator captures from different rounds.
-Setup and play use an iPhone SE (3rd generation). Board contents,
-scores and clock readings are examples, not fixtures.
+Setup and play use an iPhone SE (3rd generation). Multiplayer and populated
+Career examples include test-only fixtures, not live Game Center sessions.
+Board contents, scores and clock readings are illustrative.
 
 ## Identity and color
 
@@ -97,8 +99,9 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 ### [Home](AnagramArena/HomeView.swift), [setup](AnagramArena/SetupView.swift) and sheets
 
 - [Home](docs/design/home.png) pairs Help and Settings above the wordmark and stacks lime online, ivory friend and dark solo keys in that order. Use the native Home / Friends / Career tab bar outside setup, play and results. Reuse flat match rows and monospaced scores, separated by fine dividers. Use Game Center photos when available, neutral SF Symbols otherwise. Settings shares the sheet treatments.
+- Include seconds on active rows and in the turn preview to distinguish similar challenges. Keep Back fixed above a centered preview that scrolls if necessary. Never truncate the one-attempt and forfeit warning. A turn claimed elsewhere offers Refresh match, not Start or Decline.
 - Keep iCloud availability secondary in Settings: neutral status copy, one compact refresh key, a progress indicator only while syncing. Offline practice needs no dismissal or sign-in.
-- In setup, Back and Help sit at top left; sound and haptics sit at top right. Center the wordmark at 60% / 48% of W with the mode just below.
+- In setup, Back and Help sit at top left; sound and haptics sit at top right. Center the wordmark at 60% / 48% of W with the mode just below. For friend matches give the nickname its own mint line below the mode.
 - Stack Letters, Time limit and Board quality with 20 / 12 pt gaps. Options are 55 / 49 high with 9 pt gaps for letters and 7 for times. The solo infinity choice changes the title to Untimed practice. Custom changes from mint to lime and shows the selected seconds when active.
 - Reserve a 23 pt line above the 68 / 60 pt Start key. Show a spinner and disable Start during preparation, then show a lime trophy and the rounded maximum, never the letters. A load error replaces Start with Try again.
 - Custom time uses a surface sheet with a 268 pt detent, drag handle, 24 pt side insets and 18 pt gaps. Focus the number pad in a deep, radius-14 field. Set time stays disabled until the entry is a positive whole number. The setup behind it stays still.
@@ -111,8 +114,9 @@ Practice replaces the clock with a mint infinity label and a 96 pt Finish key.
 Center the score and count between flexible spacers. Reserve `min(150, 0.18 * H)`
 for feedback. No keyboard, scrolling, running word list or shifting controls.
 Multiplayer adds a flag with a destructive confirmation beside Clear. In live
-play keep the opponent's name, score and word count together on a mint line
-under the local total. Never shrink the tiles to fit that line. The live lobby
+play reserve 44 pt below the local total for the opponent's name, score and
+word count in mint. Use one line when they fit, otherwise center the name
+above the two numbers. Keep the tiles and feedback area fixed. The live lobby
 uses a centered portrait, settings line and the same track motif for countdown.
 
 Submit is 93% of the board width, 63 / 56 high, with a bold 24 label and
@@ -139,6 +143,7 @@ moving artwork is hidden from hit testing and accessibility.
 - Keep New board or Rematch beside Watch replay in a fixed bottom action row. Practice this board is the secondary solo action, not playback. A new board shows a spinner and disables actions while loading.
 - For competition, split the standing and word lists evenly. Use lime for the local player's score and solid line, mint for the opponent and dashed line. The score chart and original tile order follow the words. History rows share Home's alignment with an independent bookmark control.
 - [Replay](AnagramArena/Play/ReplayView.swift) puts a single timeline below the score chart. Stack two read-only boards vertically in multiplayer. Give each its own identity, score, word count and feedback lane. Use normal tile faces and the original flight and score curves at playback time, never implicit animations on seek.
+- If only one player has a valid recording, show one board, identify the missing side and preserve the local lime / opponent mint colors. Both scores still belong on the chart. Keep the clock at zero during final timed feedback.
 - Answers is a deep sheet with 20 pt side insets and 16 pt stack spacing. All, Missed and Found show counts on 45 pt keys. Default to All. Pin 38 pt length headers, longest first, and return to the top on filter changes.
 - Reuse `WordRow`: 48 high with a 1 pt divider and a 61 pt trailing points column. Points are lime in results and ivory in Answers. A mint filled check and **Found**, or a muted open circle and **Missed**, distinguish status without relying on color. Use the masked display word in rows, accessibility labels and feedback, never on tiles.
 
@@ -149,7 +154,8 @@ measurements with flat rows, thin tracks and disclosure groups, not a card
 per value. The lifetime points figure uses the score motif. W/L/T indicators
 read from oldest to newest and use text as well as lime, coral and mint.
 Score trends are mint with a heavier lime rolling average. In head-to-head
-comparisons keep the local player on the left as in Results.
+comparisons keep the local player on the left as in Results. Anchor the first
+and last chart labels inward so the full date or percentage range stays visible.
 
 ## Input and motion
 
@@ -184,9 +190,15 @@ phone and seven on a large one. Compare alignment, contrast, reach and states,
 not randomized letters or a particular frame of a score animation.
 
 Use the PNG attachments from [AnagramArenaUITests](AnagramArenaUITests/AnagramArenaUITests.swift):
-`preferencesAndBoardConstraints()` for setup settings and help, `customTimedRound()`
-for custom time, timed play and expiry, and `practiceAnswersAndReplay()` for selection,
+`testPreferencesAndBoardConstraints()` for setup settings and help, `testCustomTimedRound()`
+for custom time, timed play and expiry, and `testPracticeAnswersAndReplay()` for selection,
 feedback, Answers and scored results. Capture default setup after the trophy
 appears. For an empty result, finish a round without scoring. Keep the full
 portrait frame, use the existing filenames and keep documentation images out
 of the app bundle.
+
+Use `testCustomTimedRound()` for the finished replay and `testCareerNavigation()` for
+the average round chart. `TurnTests`, `LiveTests`, `ReplayTests` and
+`StatisticsTests` attach simulator-hosted SwiftUI renders for states that need
+other players or a populated archive. Check these at the intended point size;
+they omit system chrome and do not verify delivery through Apple services.

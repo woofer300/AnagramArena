@@ -59,7 +59,10 @@ struct RoundChart: View {
             AxisMarks(values: .automatic(desiredCount: 5)) { value in
                 AxisGridLine()
                 if let seconds = value.as(Double.self) {
-                    AxisValueLabel { Text("\(seconds.formatted(.number.precision(.fractionLength(0...1))))s") }
+                    let anchor: UnitPoint = seconds == 0 ? .topLeading : seconds == end ? .topTrailing : .top
+                    AxisValueLabel(anchor: anchor) {
+                        Text("\(seconds.formatted(.number.precision(.fractionLength(0...1))))s")
+                    }
                 }
             }
         }
@@ -105,8 +108,11 @@ struct ReplayView: View {
                                     dual: dual, primary: track.player.id == match.record.me.id)
                             .padding(.bottom, dual ? 8 : 14)
                     }
-                    if !dual, match.record.rival != nil {
-                        Text("Opponent replay unavailable").font(.arena(14)).foregroundStyle(Ink.secondary)
+                    if !dual, match.record.rival != nil, let track = playback.tracks.first {
+                        Text(track.player.id == match.record.me.id ? "Opponent replay unavailable" :
+                                "Your replay is unavailable. Watching \(track.player.name).")
+                            .font(.arena(14)).foregroundStyle(Ink.secondary)
+                            .multilineTextAlignment(.center).lineLimit(2).padding(.horizontal, 20)
                     }
                     Spacer(minLength: 0)
                     RoundChart(record: match.record, playback: playback)
@@ -162,6 +168,7 @@ private struct ReplayBoard: View {
     var body: some View {
         let ms = playback.ms
         let frame = track.frame(at: ms)
+        let count = frame.round.found.count
         let time = !playback.playing && playback.position >= playback.duration
             ? max(frame.motion.tilesEnd, frame.motion.feedbackEnd) : track.origin + .milliseconds(ms)
         let score = Int(frame.motion.score.value(at: time).rounded())
@@ -173,16 +180,17 @@ private struct ReplayBoard: View {
             }
             HStack(spacing: 8) {
                 if dual {
-                    Text(track.player.name).font(.arenaBold(16)).lineLimit(1)
+                    Text(track.player.name).font(.arenaBold(16)).layoutPriority(-1)
                     Spacer(minLength: 4)
                     Text("\(score.formatted()) pts").font(.numerals(19))
                 }
-                Text("\(frame.round.found.count) words").font(.arenaBold(15))
+                Text(count == 1 ? "1 word" : "\(count) words").font(.arenaBold(15))
                 if let end = frame.round.end {
                     Text(end == .forfeited ? "Forfeit" : "Finished").font(.arenaBold(14))
                         .foregroundStyle(end == .forfeited ? Ink.coral : Ink.secondary)
                 }
             }
+            .lineLimit(1).minimumScaleFactor(0.8)
             .foregroundStyle(primary ? Ink.lime : Ink.mint).padding(.horizontal, 6)
             FeedbackLayer(messages: frame.motion.messages, now: time, size: dual ? 15 : 18)
                 .frame(height: dual ? 33 : 74)
@@ -199,7 +207,7 @@ private struct PlaybackControls: View {
     @State private var resume = false
 
     var body: some View {
-        let position = min(playback.position, playback.duration)
+        let position = playback.playhead
         let remaining = max(0, (seconds > 0 ? Double(seconds) : playback.duration) - position)
         VStack(spacing: 2) {
             HStack {
@@ -208,7 +216,7 @@ private struct PlaybackControls: View {
                 Text("-" + PlayView.clockText(Int(remaining.rounded(.up))))
             }
             .font(.numerals(15)).foregroundStyle(Ink.secondary)
-            Slider(value: Binding(get: { position }, set: { playback.seek($0) }), in: 0...playback.duration) { editing in
+            Slider(value: $playback.playhead, in: 0...playback.duration) { editing in
                 if editing { resume = playback.playing; playback.playing = false }
                 else if resume && playback.position < playback.duration { playback.toggle() }
             }

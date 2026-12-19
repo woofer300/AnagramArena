@@ -43,6 +43,15 @@ nonisolated struct SharedRound: Codable, Equatable, Sendable {
     }
 }
 
+nonisolated extension SharedRound {
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        result = try fields.decode(Performance.self, forKey: .result)
+        // A malformed optional recording must not hide a verifiable score.
+        tape = try? fields.decode(Data.self, forKey: .tape)
+    }
+}
+
 nonisolated struct TurnState: Codable, Sendable {
     let plan: MatchPlan
     let host: String
@@ -110,7 +119,7 @@ nonisolated struct TurnState: Codable, Sendable {
               (claim == nil) == (claimant == nil),
               claimant.map({ players.contains($0) && rounds[$0] == nil && (!rounds.isEmpty || $0 == first) }) ?? true
         else { throw MatchError.invalid }
-        let board = try await BoardLibrary.shared.validate(plan)
+        let board = try await BoardLibrary.shared.validate(plan, requireReplay: rounds.count < 2)
         var checked = self
         checked.rounds = try rounds.mapValues { try $0.checked(plan: plan, board: board) }
         return (checked, board)

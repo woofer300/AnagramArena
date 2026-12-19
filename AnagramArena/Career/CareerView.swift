@@ -27,7 +27,7 @@ struct CareerView: View {
                         } else if arena.careerPage == .overview {
                             OverviewView(data: data)
                         } else {
-                            PerformanceView(data: data, filter: $arena.performanceFilter).id(arena.store?.revision)
+                            PerformanceView(data: data, filter: $arena.performanceFilter)
                         }
                     }
                 }
@@ -45,15 +45,15 @@ struct CareerLoader<Content: View>: View {
     @Environment(Arena.self) private var arena
     var opponentID: String?
     @ViewBuilder let content: (CareerData) -> Content
-    @State private var data: CareerData?
+    @State private var snapshot: (revision: Int, data: CareerData)?
     @State private var failed = false
 
     var body: some View {
         Group {
             if failed {
                 Button("Retry loading statistics") { Task { await load() } }.padding()
-            } else if let data {
-                content(data)
+            } else if let snapshot {
+                content(snapshot.data).id(snapshot.revision)
             } else {
                 ProgressView("Reading games").padding(32)
             }
@@ -63,10 +63,13 @@ struct CareerLoader<Content: View>: View {
 
     private func load() async {
         guard let store = arena.store else { return }
+        let revision = store.revision
         failed = false
         do {
             let loaded = try await store.career(opponent: opponentID)
-            if !Task.isCancelled, arena.store === store { data = loaded }
+            if !Task.isCancelled, arena.store === store, store.revision == revision {
+                snapshot = (revision, loaded)
+            }
         } catch { if !Task.isCancelled { failed = true } }
     }
 }

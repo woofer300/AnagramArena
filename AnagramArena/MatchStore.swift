@@ -89,22 +89,53 @@ final class MatchStore {
         return try context.fetch(query).map { try $0.read() }
     }
 
+    func recent(limit: Int = 5) throws -> [MatchRecord] {
+        var games: [MatchRecord] = []
+        var offset = 0
+        // A closed invitation has no round. It mustn't displace an actual game.
+        while games.count < limit {
+            let page = try records(active: false, offset: offset, limit: limit)
+            games += page.filter(\.canReview)
+            guard page.count == limit else { break }
+            offset += page.count
+        }
+        return Array(games.prefix(limit))
+    }
+
     func career(opponent: String? = nil) async throws -> CareerData {
         try await Self.readCareer(container: container, scope: scope, opponent: opponent)
     }
 
-    @concurrent
-    private nonisolated static func readCareer(container: ModelContainer, scope: String, opponent: String?) async throws -> CareerData {
+    private nonisolated static func enumerate(_ container: ModelContainer, scope: String, opponent: String? = nil,
+                                               visit: (MatchRecord) -> Void) throws {
         let context = ModelContext(container)
         let query = FetchDescriptor<MatchEntry>(predicate: #Predicate {
             $0.scope == scope && (opponent == nil || $0.opponent == opponent)
         })
-        var rows: [MatchRecord] = []
         try context.enumerate(query, batchSize: 128) { entry in
             try Task.checkCancellation()
-            rows.append(try entry.read())
+            visit(try entry.read())
         }
+    }
+
+    @concurrent
+    private nonisolated static func readCareer(container: ModelContainer, scope: String, opponent: String?) async throws -> CareerData {
+        var rows: [MatchRecord] = []
+        try enumerate(container, scope: scope, opponent: opponent) { rows.append($0) }
         return CareerData(rows)
+    }
+
+    @concurrent
+    nonisolated static func filterOptions(container: ModelContainer, scope: String) async throws
+        -> (players: [String: String], durations: Set<Int>) {
+        var players: [String: String] = [:]
+        var durations = Set<Int>()
+        try enumerate(container, scope: scope) { match in
+            guard match.canReview else { return }
+            durations.insert(match.plan.config.seconds)
+            if let opponent = match.opponent { players[opponent.id] = opponent.name }
+        }
+        return (players, durations)
     }
 
     private func commit(visibleChange: Bool = true) throws {

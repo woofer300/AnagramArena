@@ -124,7 +124,7 @@ struct ResultsView: View {
                 Text(waitingText).font(.arena(14)).foregroundStyle(Ink.secondary)
             }
             Spacer()
-            if plan.mode.isAsync {
+            if plan.mode.isAsync && !record.archived && arena.turns != nil {
                 IconKey(symbol: "arrow.clockwise", label: "Refresh result") { arena.submit(record.id) }
             }
         }
@@ -147,7 +147,8 @@ struct ResultsView: View {
             }
             .background { TrackLines().frame(width: width, height: width * 0.6) }
             if record.hasForfeit {
-                Text(record.local?.forfeited == true ? "You forfeited" : "Opponent forfeited")
+                Text(record.outcome == nil ? "Both players forfeited" :
+                        record.local?.forfeited == true ? "You forfeited" : "Opponent forfeited")
                     .font(.arenaBold(15)).foregroundStyle(Ink.coral)
             }
             Text("\(difference > 0 ? "+" : "")\(difference.formatted()) points  \u{00b7}  \(plan.maximum.formatted()) max  \u{00b7}  \(plan.total) words")
@@ -161,7 +162,7 @@ struct ResultsView: View {
             Text(player.name).font(.arenaBold(17)).lineLimit(1).minimumScaleFactor(0.76)
             Text(round.score.formatted()).font(.numerals(40, weight: .heavy))
                 .lineLimit(1).minimumScaleFactor(0.64).foregroundStyle(color)
-            Text("\(round.found.count) words").font(.arenaBold(16))
+            Text(round.found.count == 1 ? "1 word" : "\(round.found.count) words").font(.arenaBold(16))
             Text("\(percent(round.pointsFraction)) score\n\(percent(round.wordsFraction)) words")
                 .font(.arena(14)).foregroundStyle(Ink.secondary).multilineTextAlignment(.center)
         }
@@ -282,7 +283,10 @@ struct ResultsView: View {
     }
 
     private func actions(compact: Bool) -> some View {
-        VStack(spacing: 6) {
+        let compatible = plan.versions.replay == Versions.current.replay
+        let hasLocal = compatible && match.detail.localTape != nil
+        let hasRival = compatible && rival != nil && match.detail.rivalTape != nil
+        return VStack(spacing: 6) {
             HStack(spacing: 10) {
                 if plan.mode == .solo || (record.archived && arena.center.available) {
                     Button { gettingBoard = true } label: {
@@ -294,9 +298,10 @@ struct ResultsView: View {
                         }
                     }
                     .buttonStyle(KeyStyle(height: compact ? 54 : 60))
+                    .disabled(plan.mode.isAsync && arena.finding)
                     .accessibilityIdentifier("newBoard")
                 }
-                if match.detail.localTape != nil {
+                if hasLocal || hasRival {
                     Button { showReplay = true } label: {
                         Label("Watch replay", systemImage: "play.rectangle.fill").font(.arenaBold(18))
                     }
@@ -314,8 +319,9 @@ struct ResultsView: View {
                 }
                 .foregroundStyle(Ink.mint).frame(height: 40)
                 .accessibilityIdentifier("replay")
-            } else if rival != nil && match.detail.rivalTape == nil {
-                Text("Opponent replay unavailable").font(.arena(14)).foregroundStyle(Ink.secondary)
+            } else if rival != nil && hasLocal != hasRival {
+                Text(hasLocal ? "Opponent replay unavailable" : "Your replay is unavailable")
+                    .font(.arena(14)).foregroundStyle(Ink.secondary)
             }
         }
     }

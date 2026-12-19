@@ -37,16 +37,16 @@ private final class LivePair {
     var hostSaves: [SavedMatch] = []
     var guestSaves: [SavedMatch] = []
 
-    init() async throws {
-        let (board, percentile) = try await BoardLibrary.shared.prepare(.standard)
-        let plan = MatchPlan(mode: .live, config: .standard, board: board, percentile: percentile)
+    init(config: GameConfig = .standard, friend: Player = opponent) async throws {
+        let (board, percentile) = try await BoardLibrary.shared.prepare(config)
+        let plan = MatchPlan(mode: .live, config: config, board: board, percentile: percentile)
         self.board = board
         self.plan = plan
         let time = Time()
         self.time = time
-        host = LiveRoom(me: challenger, friend: opponent, plan: plan, board: board, clock: { time.value })
+        host = LiveRoom(me: challenger, friend: friend, plan: plan, board: board, clock: { time.value })
         time.value += .seconds(2)
-        guest = LiveRoom(me: opponent, friend: challenger, clock: { time.value + .seconds(500) })
+        guest = LiveRoom(me: friend, friend: challenger, clock: { time.value + .seconds(500) })
         host.start = { [weak self] game, _, at in
             self?.hostGame = game
             self?.starts.append(at)
@@ -74,7 +74,7 @@ private final class LivePair {
             if !b.packets.isEmpty {
                 let data = b.packets.removeFirst()
                 if dropReceipt, case .receipt = try LivePacket.decode(data).message { continue }
-                await host.receive(data, from: opponent.id, via: a)
+                await host.receive(data, from: guest.me.id, via: a)
             }
         }
         Issue.record("The live protocol did not become idle.")
@@ -265,12 +265,35 @@ struct LiveTests {
 
     @Test @MainActor func compactLivePlay() async throws {
         let config = GameConfig(size: 8)
-        let (board, rank) = try await BoardLibrary.shared.prepare(config)
-        let plan = MatchPlan(mode: .live, config: config, board: board, percentile: rank)
         let friend = Player(id: "friend", name: "The Longest Nickname In The Arena")
-        let room = LiveRoom(me: challenger, friend: friend, plan: plan, board: board)
-        let session = PlaySession(board: board, seconds: 60, homes: plan.homes)
-        try await render(PlayView(session: session, mode: .live, live: room), name: "Compact live HUD")
-        try await render(LiveLobby(room: room).environment(Arena()), name: "Live lobby")
+        let pair = try await LivePair(config: config, friend: friend)
+        let arena = Arena()
+        let setup = Setup(mode: .live, opponent: friend, config: config)
+        try await render(SetupView(setup: setup).environment(arena), name: "Live setup")
+        try await render(LiveLobby(room: pair.host).environment(arena), name: "Live lobby")
+        try await pair.start()
+        pair.guest.update(score: pair.plan.maximum, count: pair.plan.total)
+        try await pair.deliver()
+        #expect(pair.host.progress.score == pair.plan.maximum && pair.host.progress.count == pair.plan.total)
+        let session = PlaySession(board: pair.board, seconds: config.seconds, homes: pair.plan.homes)
+        try await render(PlayView(session: session, mode: .live, live: pair.host), name: "Compact live HUD")
+    }
+
+    @Test @MainActor func countdownCanBeCancelledBeforeEitherBoardAppears() async throws {
+        let pair = try await LivePair()
+        pair.host.confirmReady()
+        try await pair.deliver()
+        #expect(pair.guest.remoteReady && !pair.guest.ready && pair.guest.phase == .ready)
+        try await render(LiveLobby(room: pair.guest).environment(Arena()), name: "Ready lobby")
+        pair.guest.confirmReady()
+        try await pair.deliver()
+        pair.advance(1)
+        #expect(pair.host.remaining == 3 && pair.guest.remaining == 3)
+        try await render(LiveLobby(room: pair.host).environment(Arena()), name: "Live countdown")
+        pair.guest.cancel()
+        try await pair.deliver()
+        pair.advance(5)
+        #expect(pair.host.phase == .closed && pair.guest.phase == .closed && pair.starts.isEmpty)
+        #expect(pair.hostSaves.isEmpty && pair.guestSaves.isEmpty)
     }
 }
