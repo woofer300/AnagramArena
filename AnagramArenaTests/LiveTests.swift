@@ -80,8 +80,9 @@ private final class LivePair {
         Issue.record("The live protocol did not become idle.")
     }
 
-    func advance(_ seconds: Double) {
+    func advance(_ seconds: Double, tick: Bool = true) {
         time.value += .seconds(seconds)
+        guard tick else { return }
         host.tick()
         guest.tick()
     }
@@ -208,6 +209,43 @@ struct LiveTests {
         let result = try #require(pair.hostSaves.last)
         #expect(result.record.phase == .interrupted && result.record.outcome == nil)
         #expect(result.record.local == game.record.local && result.detail == game.detail)
+    }
+
+    @Test(arguments: [false, true])
+    @MainActor func queuedFinalCannotOutrunExpiry(disconnected: Bool) async throws {
+        let pair = try await LivePair()
+        try await pair.start()
+        let own = try pair.completed(#require(pair.hostGame))
+        pair.advance(60, tick: false)
+        pair.host.finish(own)
+        pair.guest.finish(try pair.completed(#require(pair.guestGame)))
+        if disconnected { pair.host.disconnected() }
+
+        // On resuming, GameKit can deliver queued callbacks before the timer wakes.
+        pair.advance(disconnected ? 8 : 12.1, tick: false)
+        try await pair.deliver()
+        pair.host.tick()
+        let saved = try #require(pair.hostSaves.last)
+        #expect(pair.host.phase == .closed && saved.record.phase == .interrupted)
+        #expect(saved.record.local == own.record.local && saved.detail == own.detail)
+        #expect(saved.record.rival == nil && saved.record.outcome == nil)
+    }
+
+    @Test @MainActor func lateReceiptDoesNotConfirmDeliveryOrEraseResults() async throws {
+        let pair = try await LivePair()
+        try await pair.start()
+        pair.advance(60, tick: false)
+        pair.host.finish(try pair.completed(#require(pair.hostGame)))
+        pair.guest.finish(try pair.completed(#require(pair.guestGame)))
+        try await pair.deliver(dropReceipt: true)
+        let verified = try #require(pair.hostSaves.last)
+        #expect(verified.record.rival != nil && verified.record.deliveryUnconfirmed == true)
+
+        pair.advance(12.1, tick: false)
+        let late = try LivePacket(id: pair.plan.id, message: .receipt).encoded()
+        await pair.host.receive(late, from: opponent.id, via: pair.a)
+        pair.host.tick()
+        #expect(pair.host.phase == .closed && pair.hostSaves.last == verified)
     }
 
     @Test func deadlineUsesLowestLatencyAndRejectsDuplicateSamples() throws {

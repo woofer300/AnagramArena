@@ -92,7 +92,9 @@ drives the app through XCUITest. Neither simulates two physical thumbs.
   within eight seconds. The clock must not pause. Also try a longer outage
   through the finish. Verify each phone keeps its own round and never fabricates
   an opponent or a win. A lost delivery receipt is distinct from a missing
-  opponent result.
+  opponent result. Resume a suspended exchange more than twelve seconds after
+  the shared round ends. Queued packets must not revise a timed-out result
+  or remove a delivery warning.
 - [ ] **Private restore.** For this check use the same iCloud **and** Game
   Center accounts on both phones. Sync in Settings. Compare a saved game,
   bookmark, replay, Career totals and preferences. Change different settings

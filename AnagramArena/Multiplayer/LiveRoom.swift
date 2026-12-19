@@ -108,8 +108,7 @@ final class LiveRoom: NSObject, GKMatchDelegate {
     }
 
     func connected(_ channel: any LiveChannel) {
-        guard phase != .closed, !expired, link == nil || channel === link else { return }
-        if let disconnectedAt, now - disconnectedAt >= 8 { tick(); return }
+        guard phase != .closed, link == nil || channel === link, checkDeliveryWindow() else { return }
         link = channel
         reconnecting = false
         disconnectedAt = nil
@@ -154,7 +153,7 @@ final class LiveRoom: NSObject, GKMatchDelegate {
     }
 
     func receive(_ data: Data, from player: String, via channel: any LiveChannel) async {
-        guard channel === link, player == friend.id, !expired else { return }
+        guard channel === link, player == friend.id, checkDeliveryWindow() else { return }
         do { try await receive(LivePacket.decode(data)) }
         catch { fail(error.localizedDescription) }
     }
@@ -218,7 +217,7 @@ final class LiveRoom: NSObject, GKMatchDelegate {
                 loading = true
                 defer { loading = false }
                 let received = try await LivePacket.checkedResult(data, plan: plan, board: board)
-                guard phase != .closed, !expired else { return }
+                guard phase != .closed, checkDeliveryWindow() else { return }
                 guard received.result.elapsed <= now - scheduled + 1 else { throw MatchError.invalid }
                 remote = received
             }
@@ -256,7 +255,7 @@ final class LiveRoom: NSObject, GKMatchDelegate {
     }
 
     func update(score: Int, count: Int) {
-        guard phase == .playing else { return }
+        guard phase == .playing, checkDeliveryWindow() else { return }
         sequence += 1
         sent = LiveProgress(sequence: sequence, score: score, count: count)
         send(.progress(sent))
@@ -266,9 +265,10 @@ final class LiveRoom: NSObject, GKMatchDelegate {
     func finish(_ game: SavedMatch) {
         guard phase == .playing, game.record.plan == plan, game.record.me.id == me.id,
               game.record.opponent?.id == friend.id, let local = game.record.local, own == nil else { return }
+        let canSend = checkDeliveryWindow()
         phase = .exchanging
         own = game
-        if !expired {
+        if canSend {
             do {
                 let round = SharedRound(result: local, tape: game.detail.localTape)
                 let data = try LivePacket.final(id: game.record.id, round: round)
@@ -283,6 +283,24 @@ final class LiveRoom: NSObject, GKMatchDelegate {
         lastRetry = now
         do { try link?.sendData(toAllPlayers: data, with: .reliable) }
         catch { disconnected() }
+    }
+
+    // GameKit callbacks can run before the first timer tick after suspension.
+    // Expire transport only; the local round still runs to its own deadline.
+    private func checkDeliveryWindow() -> Bool {
+        guard !expired else { return false }
+        guard started, let scheduled, let plan else { return true }
+        let reconnectBy = disconnectedAt.map { $0 + 8 } ?? .infinity
+        let exchangeBy = scheduled + Double(plan.config.seconds) + 12
+        guard now >= min(reconnectBy, exchangeBy) else { return true }
+        expired = true
+        reconnecting = false
+        disconnectedAt = nil
+        allowReinvite.withLock { $0 = false }
+        link?.disconnect()
+        link = nil
+        resolveIfPossible()
+        return false
     }
 
     private func resolveIfPossible() {
@@ -335,22 +353,13 @@ final class LiveRoom: NSObject, GKMatchDelegate {
                 warning?()
             }
         case .playing, .exchanging:
-            if let disconnectedAt, now - disconnectedAt >= 8 {
-                expired = true
-                reconnecting = false
-                self.disconnectedAt = nil
-                allowReinvite.withLock { $0 = false }
-                link?.disconnect()
-                link = nil
-            }
-            if phase == .playing, now - lastProgress > 1, !expired {
+            guard checkDeliveryWindow() else { return }
+            if phase == .playing, now - lastProgress > 1 {
                 lastProgress = now
                 send(.progress(sent))
             }
-            if phase == .exchanging, let scheduled, let plan {
-                if now > scheduled + Double(plan.config.seconds) + 12 { expired = true }
-                if !acknowledged, !expired, let finalData, now - lastRetry > 1 { sendFinal(finalData) }
-                resolveIfPossible()
+            if phase == .exchanging, !acknowledged, let finalData, now - lastRetry > 1 {
+                sendFinal(finalData)
             }
         default: break
         }
