@@ -38,7 +38,7 @@ final class Preferences {
 final class Arena {
     enum Screen {
         case menu, setup(Setup), playing(PlaySession), results(SavedMatch, Board)
-        case online, turn(String)
+        case online, turn(String), lobby(LiveRoom)
     }
 
     enum Tab { case home, friends, career }
@@ -55,6 +55,7 @@ final class Arena {
     private var unsaved: [String: SavedMatch] = [:]
     let center = GameCenter()
     var turns: Turns?
+    var live: LiveRoom?
     var activeMatches: [MatchRecord] = []
     var finding = false
     var syncing = false
@@ -83,6 +84,11 @@ final class Arena {
             find(setup, config: config, board: board, percentile: percentile)
             return
         }
+        if setup.mode == .live, let friend = setup.opponent {
+            let plan = MatchPlan(mode: .live, config: config, board: board, percentile: percentile)
+            openLive(friend, plan: plan, board: board)
+            return
+        }
         guard setup.mode == .solo else { return }
         let plan = MatchPlan(mode: .solo, config: config, board: board, percentile: percentile)
         let match = SavedMatch(record: MatchRecord(plan: plan, me: me), detail: MatchDetail(solutions: board.solutions))
@@ -106,6 +112,11 @@ final class Arena {
         let session = PlaySession(board: board, seconds: plan.config.timeLimit, at: start ?? .now,
                                   homes: plan.homes, date: date) { [weak self] in self?.feedback($0) }
         session.onFinish = { [weak self] log in self?.finish(log, store: store) }
+        if plan.mode == .live, let live {
+            session.onScore = { [weak live] score, count in
+                Task { @MainActor in live?.update(score: score, count: count) }
+            }
+        }
         screen = .playing(session)
     }
 
@@ -117,6 +128,7 @@ final class Arena {
             current = match
             try store.save(match)
             if match.record.plan.mode.isAsync { submit(match.record.id) }
+            if match.record.plan.mode == .live { live?.finish(match) }
         } catch {
             unsaved[match.record.id] = match
             issue = "Couldn't save your round. Keep the app open and try again. \(error.localizedDescription)"
@@ -130,6 +142,7 @@ final class Arena {
                 try store.save(match)
                 unsaved[id] = nil
                 if match.record.plan.mode.isAsync { submit(id) }
+                if match.record.plan.mode == .live { live?.finish(match) }
             } catch { report(error) }
         }
     }
@@ -148,6 +161,16 @@ final class Arena {
         screen = .menu
         accountChanged(center.player)
         routeIfPossible()
+    }
+
+    func resolveLive(_ match: SavedMatch, store: MatchStore) {
+        do {
+            try store.save(match)
+            if self.store === store { try applyUpdate(match.record) }
+        } catch {
+            unsaved[match.record.id] = match
+            report(error)
+        }
     }
 
     func feedback(_ cue: SoundCue) {

@@ -23,6 +23,9 @@ struct MotionFrames<Content: View>: View {
 
 struct PlayView: View {
     let session: PlaySession
+    var mode: GameMode = .solo
+    var live: LiveRoom?
+    @State private var confirming = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -50,6 +53,10 @@ struct PlayView: View {
             .frame(maxWidth: .infinity)
         }
         .task { await session.countDown() }
+        .confirmationDialog("Leaving forfeits this round. The clock is still running.", isPresented: $confirming,
+                            titleVisibility: .visible) {
+            Button("Forfeit round", role: .destructive) { send(.forfeit) }
+        }
         .onChange(of: session.secondsLeft, initial: true) { _, seconds in
             if let seconds, (1...3).contains(seconds) { session.feedback(.warning) }
         }
@@ -78,6 +85,11 @@ struct PlayView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Clear word")
             .disabled(session.round.selection.isEmpty)
+            if mode != .solo {
+                Button { confirming = true } label: {
+                    Image(systemName: "flag").frame(width: 38, height: 48)
+                }.buttonStyle(.plain).accessibilityLabel("Forfeit")
+            }
             Spacer(minLength: 0)
             if let seconds = session.secondsLeft {
                 HStack(spacing: 9) {
@@ -131,6 +143,17 @@ struct PlayView: View {
                 .font(.arenaBold(20).monospacedDigit())
                 .foregroundStyle(Ink.secondary)
                 .accessibilityIdentifier("wordCount")
+            if mode == .live, let live {
+                HStack(spacing: 9) {
+                    Text(live.connectionLabel ?? live.friend.name).lineLimit(1).minimumScaleFactor(0.76)
+                    Text(live.progress.score.formatted()).font(.numerals(20))
+                    Text("\(live.progress.count) words")
+                }
+                .foregroundStyle(Ink.mint)
+                .font(.arenaBold(16))
+                .padding(.top, compact ? 4 : 14)
+                .padding(.horizontal, 18)
+            }
         }
         .background { TrackLines().frame(width: width, height: width * 0.86) }
     }

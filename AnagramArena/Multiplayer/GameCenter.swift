@@ -33,6 +33,7 @@ final class GameCenter: NSObject, GKLocalPlayerListener {
     var onAccount: ((Player?) -> Void)?
     var onTurn: ((String, Bool) -> Void)?
     var onInvite: ((GKInvite) -> Void)?
+    var pendingInvite: GKInvite?
     var onChallenge: ((Player, GameMode) -> Void)?
     var available: Bool { player != nil && !restricted }
 
@@ -62,6 +63,7 @@ final class GameCenter: NSObject, GKLocalPlayerListener {
         if identity?.id != player?.id {
             if player != nil { local.unregisterListener(self) }
             players.removeAll()
+            pendingInvite = nil
             photos.removeAllObjects()
             friends.removeAll()
             friendsNote = nil

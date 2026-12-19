@@ -18,6 +18,7 @@ colors, drawing a second kind of key or adding a separate animation system.
 
 - Setup: [Elite with sound and haptics off](docs/design/home-maximum.png), [Custom time](docs/design/custom-time.png), [How to play](docs/design/how-to-play.png).
 - Play: [Eight-letter practice with three tiles selected](docs/design/play-practice.png), [successful submission during score count-up](docs/design/play-feedback.png), [automatic submission at zero](docs/design/play-time-up.png).
+- [Compact live HUD](docs/design/live-play.png) is a simulator-hosted test rendering with a deliberately long nickname, not a Game Center session.
 - Results: [No words scored](docs/design/results-empty.png). Answers remains available.
 
 These are full-resolution iOS 27.3 Simulator captures from different rounds.
@@ -105,6 +106,10 @@ The 48 pt top bar pairs Shuffle (58 wide) and Clear with a right-aligned `MM:SS`
 Practice replaces the clock with a mint infinity label and a 96 pt Finish key.
 Center the score and count between flexible spacers. Reserve `min(150, 0.18 * H)`
 for feedback. No keyboard, scrolling, running word list or shifting controls.
+Multiplayer adds a flag with a destructive confirmation beside Clear. In live
+play keep the opponent's name, score and word count together on a mint line
+under the local total. Never shrink the tiles to fit that line. The live lobby
+uses a centered portrait, settings line and the same track motif for countdown.
 
 Submit is 93% of the board width, 63 / 56 high, with a bold 24 label and
 15 / 11 pt stack spacing above the rows. The word row sits directly above the

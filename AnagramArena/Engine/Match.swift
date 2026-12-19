@@ -182,6 +182,7 @@ nonisolated struct MatchRecord: Codable, Equatable, Identifiable, Sendable {
     var hostID: String?
     var claimID: UUID?
     var opponentPlayed: Bool?
+    var deliveryUnconfirmed: Bool?
     private(set) var started: Date?
     private(set) var local: Performance?
     private var remote: Performance?

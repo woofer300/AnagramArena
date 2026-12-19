@@ -1,4 +1,5 @@
 import Foundation
+import GameKit
 
 extension Arena {
     func connect() {
@@ -9,8 +10,13 @@ extension Arena {
             Task { await self.sync(id) }
         }
         center.onChallenge = { [weak self] friend, mode in
-            guard let self, case .menu = self.screen, mode == .friend else { return }
+            guard let self, case .menu = self.screen else { return }
             self.screen = .setup(Setup(mode: mode, opponent: friend))
+        }
+        center.onInvite = { [weak self] invite in
+            guard let self, invite.playerGroup == 3 else { return }
+            self.center.pendingInvite = invite
+            self.routeIfPossible()
         }
         center.connect()
     }
@@ -22,6 +28,8 @@ extension Arena {
             // Don't interrupt a guest round when initial authentication finishes.
             if me == .guest, current != nil { return }
             if case .playing(let session) = screen { session.send(.forfeit) }
+            live?.cancel()
+            live = nil
             turns?.active = false
             turns = nil
             pendingRoute = nil
@@ -100,11 +108,39 @@ extension Arena {
     }
 
     func routeIfPossible() {
-        guard foreground, case .menu = screen, let id = pendingRoute,
-              let record = try? store?.summary(id) else { return }
+        guard foreground, case .menu = screen else { return }
+        if let invite = center.pendingInvite {
+            center.pendingInvite = nil
+            openLive(Player(invite.sender), invitation: invite)
+            return
+        }
+        guard let id = pendingRoute, let record = try? store?.summary(id) else { return }
         pendingRoute = nil
         tab = .home
         open(record)
+    }
+
+    func openLive(_ friend: Player, plan: MatchPlan? = nil, board: Board? = nil, invitation: GKInvite? = nil) {
+        guard center.available, let player = center.players[friend.id], let store else {
+            issue = "Reconnect to Game Center and try again."
+            return
+        }
+        guard live == nil || live?.phase == .closed else {
+            issue = "Your previous live match is still exchanging results."
+            return
+        }
+        let room = LiveRoom(me: me, friend: friend, plan: plan, board: board)
+        room.start = { [weak self, weak room] game, board, time in
+            guard let self, self.foreground, case .lobby(let visible) = self.screen, visible === room else { return false }
+            self.play(game, board: board, start: time)
+            if case .playing = self.screen { return true }
+            return false
+        }
+        room.persist = { [weak self] match in self?.resolveLive(match, store: store) }
+        room.warning = { [weak self] in self?.feedback(.warning) }
+        live = room
+        screen = .lobby(room)
+        Task { await room.connect(player: player, invitation: invitation) }
     }
 
     func open(_ record: MatchRecord) {

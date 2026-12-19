@@ -6,7 +6,9 @@ nonisolated enum MatchWire {
     static let capacity = 2 * 1_024 * 1_024
 
     static func encode<T: Encodable>(_ value: T) throws -> Data {
-        let input = try JSONEncoder().encode(value)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let input = try encoder.encode(value)
         guard input.count < capacity else { throw MatchError.tooLarge }
         var bytes = [UInt8](repeating: 0, count: input.count + 512)
         let count = input.withUnsafeBytes { source in

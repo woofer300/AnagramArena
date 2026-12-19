@@ -38,8 +38,10 @@ struct ContentView: View {
                 OnlineView()
             case .turn(let id):
                 TurnView(id: id)
+            case .lobby(let room):
+                LiveLobby(room: room)
             case .playing(let session):
-                PlayView(session: session)
+                PlayView(session: session, mode: arena.current?.record.plan.mode ?? .solo, live: arena.live)
                     .disabled(session.round.end != nil)
                     .allowsHitTesting(session.round.end == nil)
                     .transition(.opacity)
@@ -67,6 +69,10 @@ struct ContentView: View {
         .onChange(of: phase, initial: true) { _, phase in
             arena.foreground = phase == .active
             if case .playing(let session) = arena.screen { session.handleScene(phase) }
+            if phase == .background, case .lobby(let room) = arena.screen {
+                room.cancel()
+                arena.home()
+            }
             if phase == .active {
                 arena.retrySaves()
                 arena.routeIfPossible()

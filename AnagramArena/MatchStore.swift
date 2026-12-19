@@ -149,9 +149,10 @@ final class MatchStore {
     }
 
     func recoverUnfinished() throws {
-        for record in try records(active: true) where record.phase == .playing {
+        for record in try records(active: true) where record.phase == .playing ||
+            (record.plan.mode == .live && record.phase == .submitting) {
             guard var match = try load(record.id), let start = record.started else { continue }
-            try match.record.finish(Performance(start: start, forfeited: true))
+            if record.local == nil { try match.record.finish(Performance(start: start, forfeited: true)) }
             if record.plan.mode == .live { match.record.phase = .interrupted }
             try save(match)
         }

@@ -115,7 +115,56 @@ struct FriendsView: View {
             get: { selected != nil }, set: { if !$0 { selected = nil } }), titleVisibility: .visible, presenting: selected
         ) { friend in
             Button("Asynchronous challenge") { arena.screen = .setup(Setup(mode: .friend, opponent: friend)) }
+            Button("Live match") { arena.screen = .setup(Setup(mode: .live, opponent: friend)) }
         }
+    }
+}
+
+struct LiveLobby: View {
+    @Environment(Arena.self) private var arena
+    let room: LiveRoom
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Spacer()
+            ArenaCaption(text: "Live match")
+            Avatar(player: room.friend, size: 74)
+            Text(room.friend.name).font(.arenaBold(26)).lineLimit(2).minimumScaleFactor(0.8)
+            if let plan = room.plan {
+                Text("\(plan.config.size) letters  \u{00b7}  \(plan.config.duration)  \u{00b7}  \(plan.preview)")
+                    .font(.arenaBold(18)).foregroundStyle(Ink.lime)
+            }
+            Spacer()
+            switch room.phase {
+            case .connecting: ProgressView("Connecting to Game Center")
+            case .checking: ProgressView("Checking the board")
+            case .ready:
+                if room.ready {
+                    ProgressView("Waiting for your friend")
+                } else {
+                    Text(room.remoteReady ? "Your friend is ready." : "The countdown starts when you\u{2019}re both ready.")
+                        .font(.arena(17)).foregroundStyle(Ink.secondary)
+                    Button("I\u{2019}m ready") { room.confirmReady() }.buttonStyle(KeyStyle())
+                }
+            case .syncing: ProgressView("Synchronizing clocks")
+            case .countdown, .playing, .exchanging:
+                Text(room.remaining > 0 ? "\(room.remaining)" : "Get set")
+                    .font(.numerals(room.remaining > 0 ? 108 : 38, weight: .heavy))
+                    .foregroundStyle(Ink.lime)
+                    .contentTransition(.numericText(countsDown: true))
+                    .animation(.easeOut(duration: 0.15), value: room.remaining)
+                    .background { TrackLines().frame(width: 400, height: 180) }
+            case .closed:
+                Text(room.issue ?? "This invitation has ended.").font(.arena(18))
+            }
+            Spacer()
+            Button(room.phase == .closed ? "Back" : "Cancel") {
+                room.cancel()
+                arena.home()
+            }
+            .buttonStyle(KeyStyle(tone: .dark, height: 54))
+        }
+        .multilineTextAlignment(.center).padding(22).frame(maxWidth: 500)
     }
 }
 
