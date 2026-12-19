@@ -1,13 +1,19 @@
-# Anagram Arena — first playable release
+# Anagram Arena — V2
 
-Build the complete offline solo game in the existing AnagramArena iOS project. Use “Anagram Arena” as the display name. The main success criterion is how it feels to enter several words back-to-back with two thumbs. The player should never have to wait for an animation, sound, or score update to finish.
+Use “Anagram Arena” as the display name. The main success criterion is how it feels to enter several words back-to-back with two thumbs. The player should never have to wait for an animation, sound, or score update to finish.
 
-Use Swift and SwiftUI. Keep game logic independent of rendering. Preserve the existing bundle ID, signing, and test targets. Future versions will use SwiftData for history and GameKit for asynchronous 1v1 matches with identical boards and hidden scores. For now, keep the board, rules and round result easy to reuse. Defer multiplayer, accounts, history, aggregate stats, and infrastructure. No placeholder tabs.
+Use Swift and SwiftUI. Keep game logic independent of rendering. Preserve the existing bundle ID, signing, and test targets. The four modes are Solo Practice, asynchronous friend challenges, asynchronous public automatching and live friend matches. Multiplayer is 1v1. No custom server, registration, ranking or live public pool.
+
+## Data contract
+
+- `MatchPlan` fixes the canonical letters, initial home permutation, mode, configuration, actual percentile, per-length solution counts and point table. `MatchRecord` holds identity, phase, dates, manual bookmark and round summaries. A round can only begin once. Only local submissions unlock answers; opponent details require both results. A double forfeit has no comparative outcome.
+- Save a start receipt before playing. Save the final round immediately, not when Results appears. Recover an abandoned start as a forfeit, never a second chance. SwiftData stores indexed, account-scoped summaries separately from answer snapshots and optional replay data. One stable key per match and owner; no history limit. Local persistence must work without iCloud.
+- The versioned event tape records monotonic millisecond deltas and opcodes for selecting/returning individual tile IDs, shuffling with home assignments, clearing, submission verdicts and termination. Accepted words retain raw spelling, time and points. Decode against archived answers and scores, not a future dictionary. Validate versions, plan, results and replay independently before use.
 
 ## Start a round
 
-- Make the home screen a compact game setup with one obvious Start button. Default to 7 letters and 60 seconds. Offer 6, 7, or 8 letters, 30/60/90/120 seconds, custom positive whole seconds, and untimed practice. Remember preferences locally.
-- Provide a nonlinear “Minimum board score” slider. Use the selected size’s actual distribution. At the far left show “Any” (threshold 0, default). For a positive normalized position p, show the exact score at index round(p × (N − 1)) of the sorted board array. The midpoint is the median, the right endpoint the maximum. Preserve slider position when switching sizes and recompute the threshold. Do not label this as difficulty.
+- Default to 7 letters, 60 seconds and Exceptional+. Public matches always use these settings. Solo and friend setup offers 6, 7, or 8 letters, 30/60/90/120 seconds and custom positive whole seconds. Untimed practice is solo only.
+- Minimum quality: Any / Standard+ / Rich+ / Exceptional+ / Elite select the top 100 / 50 / 15 / 3 / 1 percent of the chosen size. Assign each score the rank of its last tied entry divided by N minus one (zero-based). Classify actual scores at 0 / 50 / 85 / 97 / 99 percent as Sparse / Standard / Rich / Exceptional / Elite. Include all boundary ties, uniformly over unique eligible boards.
 - Select a qualifying board before play. Show its actual maximum rounded to the nearest thousand, e.g. “≈51k max score”. Hide letters and solutions. Keep that board stable through view updates, timer changes and Start. Changing board constraints should prepare a fresh qualifying board. Never start the clock while loading.
 - Start immediately with the board visible and interactive. No countdown or pause. Use a monotonic deadline. Stop accepting input at expiry, even if the timer display hasn't refreshed. Provide a Finish action in untimed practice.
 - At zero, automatically submit the letters already selected exactly once. One or two letters get the usual "Not in the vocabulary" feedback. An empty selection submits nothing. Leave the locked board visible briefly for final feedback and scoring, then animate into Results.

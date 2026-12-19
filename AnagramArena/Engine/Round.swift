@@ -25,6 +25,7 @@ nonisolated struct Round: Sendable {
 
     enum Action: Sendable {
         case tap(Slot)
+        case clear
         case shuffle
         case submit
         case finishPractice
@@ -34,6 +35,7 @@ nonisolated struct Round: Sendable {
     enum Event: Equatable, Sendable {
         case selected
         case returned
+        case cleared
         case shuffled
         case submitted(Submission)
     }
@@ -52,9 +54,9 @@ nonisolated struct Round: Sendable {
     private(set) var score = 0
     private(set) var end: End?
 
-    init(board: Board, seconds: Int?, start: ContinuousClock.Instant = .now) {
+    init(board: Board, seconds: Int?, start: ContinuousClock.Instant = .now, homes: [Int]? = nil) {
         self.board = board
-        homes = board.letters.indices.shuffled()
+        self.homes = homes ?? board.letters.indices.shuffled()
         deadline = seconds.map { start + .seconds($0) }
     }
 
@@ -106,6 +108,11 @@ nonisolated struct Round: Sendable {
             selection.append(tile)
             return .selected
 
+        case .clear:
+            guard !selection.isEmpty else { return nil }
+            selection.removeAll(keepingCapacity: true)
+            return .cleared
+
         case .shuffle:
             selection.removeAll(keepingCapacity: true)
             // A random cycle assigns every tile a different home in one pass.
@@ -135,7 +142,7 @@ nonisolated struct Round: Sendable {
         } else if !found.insert(word).inserted {
             verdict = .duplicate
         } else {
-            let points = Scoring.points(for: word.utf8.count)
+            let points = board.points[word.utf8.count]
             score += points
             verdict = .scored(points)
         }
@@ -146,6 +153,37 @@ nonisolated struct Round: Sendable {
         guard end != nil else { return nil }
         return RoundResult(board: board, found: found, score: score)
     }
+
+    /// Replay has its own clock. Use recorded tile IDs, not the bank column
+    /// under a finger, and the archived dictionary and point table.
+    mutating func replay(_ move: Move) throws -> Event? {
+        guard end == nil else { throw MatchError.invalid }
+        switch move {
+        case .select(let id):
+            guard let i = homes.firstIndex(of: id), !selection.contains(id) else { throw MatchError.invalid }
+            return apply(.tap(.bank(i)))
+        case .remove(let id):
+            guard let i = selection.firstIndex(of: id) else { throw MatchError.invalid }
+            return apply(.tap(.word(i)))
+        case .shuffle(let order):
+            guard order.sorted() == Array(board.letters.indices) else { throw MatchError.invalid }
+            selection.removeAll()
+            homes = order
+            return .shuffled
+        case .clear:
+            guard !selection.isEmpty else { throw MatchError.invalid }
+            return apply(.clear)
+        case .accepted, .invalid, .duplicate:
+            guard !selection.isEmpty else { throw MatchError.invalid }
+            let event = submitSelection()
+            guard case .submitted(let response) = event, Move(response.verdict) == move
+            else { throw MatchError.invalid }
+            return event
+        case .finish, .timeUp, .forfeit:
+            end = move == .finish ? .finished : move == .timeUp ? .timeUp : .forfeited
+            return nil
+        }
+    }
 }
 
 nonisolated struct RoundResult: Sendable {
@@ -155,13 +193,13 @@ nonisolated struct RoundResult: Sendable {
     let answers: [String]
     let scoredWords: [String]
 
-    fileprivate init(board: Board, found: Set<String>, score: Int) {
+    init(board: Board, found: Set<String>, score: Int) {
         self.board = board
         self.found = found
         self.score = score
         answers = board.solutions.sorted { lhs, rhs in
-            let left = Scoring.points(for: lhs.utf8.count)
-            let right = Scoring.points(for: rhs.utf8.count)
+            let left = board.points[lhs.utf8.count]
+            let right = board.points[rhs.utf8.count]
             return left == right ? lhs < rhs : left > right
         }
         scoredWords = answers.filter(found.contains)

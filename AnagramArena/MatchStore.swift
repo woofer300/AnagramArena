@@ -1,0 +1,157 @@
+import Foundation
+import SwiftData
+
+@Model
+final class MatchEntry {
+    #Index<MatchEntry>([\.scope, \.active, \.date], [\.scope, \.dirty], [\.scope, \.opponent])
+    @Attribute(.unique) var key: String
+    var scope: String
+    var date: Date
+    var active: Bool
+    var opponent: String?
+    var dirty: Bool
+    var summary: Data
+
+    init(key: String, scope: String, record: MatchRecord, summary: Data) {
+        self.key = key
+        self.scope = scope
+        date = record.date
+        active = !record.archived
+        opponent = record.opponent?.id
+        dirty = true
+        self.summary = summary
+    }
+
+    func read() throws -> MatchRecord {
+        let record = try PropertyListDecoder().decode(MatchRecord.self, from: summary)
+        try record.plan.checkShape()
+        return record
+    }
+}
+
+@Model
+final class MatchPayload {
+    @Attribute(.unique) var key: String
+    @Attribute(.externalStorage) var data: Data
+
+    init(key: String, data: Data) {
+        self.key = key
+        self.data = data
+    }
+}
+
+@Observable
+final class MatchStore {
+    let container: ModelContainer
+    let scope: String
+    private let context: ModelContext
+    private(set) var revision = 0
+
+    static func open(inMemory: Bool = false) throws -> ModelContainer {
+        let schema = Schema([MatchEntry.self, MatchPayload.self])
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory, cloudKitDatabase: .none)
+        return try ModelContainer(for: schema, configurations: [config])
+    }
+
+    init(container: ModelContainer, scope: String) {
+        self.container = container
+        self.scope = scope
+        context = ModelContext(container)
+        context.autosaveEnabled = false
+    }
+
+    private func entry(_ id: String) throws -> MatchEntry? {
+        let key = "\(scope):\(id)"
+        return try context.fetch(FetchDescriptor<MatchEntry>(predicate: #Predicate { $0.key == key })).first
+    }
+
+    private func payload(_ id: String) throws -> MatchPayload? {
+        let key = "\(scope):\(id)"
+        return try context.fetch(FetchDescriptor<MatchPayload>(predicate: #Predicate { $0.key == key })).first
+    }
+
+    func load(_ id: String) throws -> SavedMatch? {
+        guard let row = try entry(id) else { return nil }
+        guard let data = try payload(id)?.data else { throw MatchError.invalid }
+        return try SavedMatch(record: row.read(), detail: PropertyListDecoder().decode(MatchDetail.self, from: data))
+    }
+
+    func records(active: Bool, opponent: String? = nil, offset: Int = 0, limit: Int = 0) throws -> [MatchRecord] {
+        let owner = scope
+        var query = FetchDescriptor<MatchEntry>(
+            predicate: #Predicate { $0.scope == owner && $0.active == active
+                && (opponent == nil || $0.opponent == opponent) },
+            sortBy: [SortDescriptor(\.date, order: .reverse), SortDescriptor(\.key)])
+        query.fetchOffset = offset
+        if limit > 0 { query.fetchLimit = limit }
+        return try context.fetch(query).map { try $0.read() }
+    }
+
+    private func commit() throws {
+        do {
+            try context.save()
+            revision += 1
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
+
+    /// A start receipt, final round or network outbox entry must reach disk
+    /// atomically with its corresponding dictionary snapshot and tape.
+    func save(_ match: SavedMatch, fromCloud: Bool = false) throws {
+        var record = match.record
+        try record.plan.checkShape()
+        let old = try entry(record.id)
+        if let previous = try old?.read() {
+            guard previous.plan == record.plan, previous.me.id == record.me.id,
+                  previous.local == nil || previous.local == record.local,
+                  previous.started == nil || record.started != nil,
+                  previous.phase != .completed || previous.rival == record.rival
+            else { throw MatchError.invalid }
+            if previous.bookmarkDate > record.bookmarkDate {
+                record.bookmark = previous.bookmark
+                record.bookmarkDate = previous.bookmarkDate
+            }
+        }
+        let encoder = PropertyListEncoder()
+        let bytes = try encoder.encode(match.detail)
+        let summary = try encoder.encode(record)
+        let detail = try payload(record.id)
+        let key = "\(scope):\(record.id)"
+        let row = old ?? MatchEntry(key: key, scope: scope, record: record, summary: summary)
+        if old == nil { context.insert(row) }
+        row.summary = summary
+        row.active = !record.archived
+        row.date = record.date
+        row.opponent = record.opponent?.id
+        row.dirty = !fromCloud && record.local != nil
+        if let detail {
+            detail.data = bytes
+        } else {
+            context.insert(MatchPayload(key: key, data: bytes))
+        }
+        try commit()
+    }
+
+    @discardableResult
+    func toggleBookmark(_ id: String, at date: Date = .now) throws -> MatchRecord {
+        guard let row = try entry(id) else { throw MatchError.unavailable }
+        var record = try row.read()
+        record.bookmark.toggle()
+        record.bookmarkDate = date
+        row.summary = try PropertyListEncoder().encode(record)
+        row.dirty = true
+        try commit()
+        return record
+    }
+
+    func recoverUnfinished() throws {
+        for record in try records(active: true) where record.phase == .playing {
+            guard var match = try load(record.id), let start = record.started else { continue }
+            try match.record.finish(Performance(start: start, forfeited: true))
+            if record.plan.mode == .live { match.record.phase = .interrupted }
+            try save(match)
+        }
+    }
+}

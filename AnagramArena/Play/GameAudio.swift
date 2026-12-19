@@ -12,7 +12,7 @@ nonisolated enum SoundCue: Hashable, Sendable {
     init(_ event: Round.Event) {
         switch event {
         case .selected: self = .select
-        case .returned: self = .putBack
+        case .returned, .cleared: self = .putBack
         case .shuffled: self = .shuffle
         case .submitted(let submission):
             switch submission.verdict {

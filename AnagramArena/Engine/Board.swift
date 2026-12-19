@@ -31,11 +31,14 @@ nonisolated struct Board: Sendable {
     let solutions: Set<String>
     let maximum: Int
     let mask: WordMask
+    let points: [Int]
 
-    init(key: String, solutions: Set<String>, mask: WordMask) {
+    init(key: String, solutions: Set<String>, mask: WordMask,
+         points: [Int] = (0...8).map(Scoring.points)) {
         letters = Array(key)
         self.solutions = solutions
-        maximum = solutions.reduce(0) { $0 + Scoring.points(for: $1.utf8.count) }
+        self.points = points
+        maximum = solutions.reduce(0) { $0 + points[$1.utf8.count] }
         self.mask = mask
     }
 
@@ -75,5 +78,24 @@ nonisolated struct BoardIndex: Sendable {
     func pick(at position: Double) -> Entry {
         let range = eligibleRange(minimum: threshold(at: position))
         return entries[Int.random(in: range)]
+    }
+
+    // The highest rank in a tie belongs to every board with that score.
+    func percentile(of score: Int) -> Double {
+        let last = eligibleRange(minimum: score + 1).lowerBound - 1
+        return entries.count == 1 ? 1 : Double(last) / Double(entries.count - 1)
+    }
+
+    func eligible(_ preset: Quality) -> Range<Int> {
+        let rank = ((entries.count - 1) * preset.rawValue + 99) / 100
+        return eligibleRange(minimum: entries[rank].score)
+    }
+
+    func pick(_ preset: Quality, excluding previous: String? = nil) -> Entry {
+        let range = eligible(preset)
+        let index = Int.random(in: range)
+        guard entries[index].key == previous, range.count > 1 else { return entries[index] }
+        let other = Int.random(in: range.dropLast())
+        return entries[other >= index ? other + 1 : other]
     }
 }

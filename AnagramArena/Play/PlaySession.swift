@@ -6,11 +6,16 @@ final class PlaySession {
     private(set) var motion: PlayMotion
     private(set) var secondsLeft: Int?
     private(set) var resultsAt: ContinuousClock.Instant?
+    @ObservationIgnored private(set) var recording: Recording
+    @ObservationIgnored var onFinish: ((Recording) -> Void)?
+    @ObservationIgnored var onScore: ((Int, Int) -> Void)?
     let feedback: (SoundCue) -> Void
 
     init(board: Board, seconds: Int?, at start: ContinuousClock.Instant = .now,
+         homes: [Int]? = nil, date: Date = .now,
          feedback: @escaping (SoundCue) -> Void = { _ in }) {
-        let round = Round(board: board, seconds: seconds, start: start)
+        let round = Round(board: board, seconds: seconds, start: start, homes: homes)
+        recording = Recording(start: start, date: date)
         self.round = round
         motion = PlayMotion(round: round, at: start)
         secondsLeft = seconds
@@ -20,15 +25,20 @@ final class PlaySession {
     @discardableResult
     func send(_ action: Round.Action, at time: ContinuousClock.Instant = .now) -> Round.Event? {
         guard round.end == nil else { return nil }
+        let previous = round.selection
         let event = round.apply(action, at: time)
-        update(event, at: time)
+        update(event, previous: previous, at: time)
         return event
     }
 
-    private func update(_ event: Round.Event?, at time: ContinuousClock.Instant) {
+    private func update(_ event: Round.Event?, previous: [Int], at time: ContinuousClock.Instant) {
+        recording.observe(event, previous: previous, round: round, at: time)
         if let event {
             motion.update(round: round, event: event, at: time)
             feedback(SoundCue(event))
+            if case .submitted(let submission) = event, case .scored = submission.verdict {
+                onScore?(round.score, round.found.count)
+            }
         }
         if round.end == .timeUp {
             secondsLeft = 0
@@ -37,6 +47,7 @@ final class PlaySession {
         } else if round.end != nil {
             resultsAt = time
         }
+        if round.end != nil { onFinish?(recording) }
     }
 
     func handleScene(_ phase: ScenePhase, at time: ContinuousClock.Instant = .now) {
@@ -51,9 +62,10 @@ final class PlaySession {
 
     private func refresh(at time: ContinuousClock.Instant = .now) {
         guard round.end == nil else { return }
+        let previous = round.selection
         let event = round.checkTime(at: time)
         secondsLeft = round.secondsLeft(at: time)
-        update(event, at: time)
+        update(event, previous: previous, at: time)
     }
 
     func countDown() async {

@@ -47,6 +47,38 @@ actor BoardLibrary {
         return board
     }
 
+    func prepare(_ config: GameConfig, excluding key: String? = nil) throws -> (Board, Double) {
+        let index = try index(for: config.size)
+        let entry = index.pick(config.minimum, excluding: key)
+        return (try board(for: entry), index.percentile(of: entry.score))
+    }
+
+    func validate(_ plan: MatchPlan) throws -> Board {
+        try plan.checkShape()
+        guard plan.versions == .current else { throw MatchError.incompatible }
+        let index = try index(for: plan.config.size)
+        let range = index.eligibleRange(minimum: plan.maximum)
+        guard let entry = index.entries[range].prefix(while: { $0.score == plan.maximum })
+            .first(where: { $0.key == plan.key }),
+            index.percentile(of: entry.score) == plan.percentile else { throw MatchError.invalid }
+        let board = try board(for: entry)
+        guard plan.points == board.points,
+              plan.possible == MatchPlan(mode: plan.mode, config: plan.config, board: board,
+                                         percentile: plan.percentile).possible else { throw MatchError.invalid }
+        return board
+    }
+
+    func historicalBoard(_ saved: SavedMatch) throws -> Board {
+        let plan = saved.record.plan
+        try plan.checkShape()
+        guard saved.detail.solutions.allSatisfy({ (3...plan.config.size).contains($0.utf8.count) })
+        else { throw MatchError.invalid }
+        let board = try Board(key: plan.key, solutions: saved.detail.solutions,
+                              mask: loadVocabulary().mask, points: plan.points)
+        guard board.maximum == plan.maximum else { throw MatchError.invalid }
+        return board
+    }
+
     private func loadVocabulary() throws -> Vocabulary {
         if let vocabulary { return vocabulary }
         let lookup = try Vocabulary(

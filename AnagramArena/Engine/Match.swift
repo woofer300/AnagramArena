@@ -1,0 +1,244 @@
+import Foundation
+
+nonisolated enum GameMode: String, CaseIterable, Codable, Sendable {
+    case solo, friend, quick, live
+
+    var title: String {
+        switch self {
+        case .solo: "Solo Practice"
+        case .friend: "Friend Challenge"
+        case .quick: "Play Online"
+        case .live: "Live Friend Match"
+        }
+    }
+
+    var isFriend: Bool { self == .friend || self == .live }
+    var isAsync: Bool { self == .friend || self == .quick }
+}
+
+nonisolated enum Quality: Int, CaseIterable, Codable, Sendable {
+    case sparse = 0, standard = 50, rich = 85, exceptional = 97, elite = 99
+
+    init(percentile: Double) {
+        self = Self.allCases.last { percentile >= Double($0.rawValue) / 100 } ?? .sparse
+    }
+
+    var title: String { String(describing: self).capitalized }
+    var preset: String { self == .sparse ? "Any" : title + (self == .elite ? "" : "+") }
+    var range: String { "Top \(100 - rawValue)%" }
+}
+
+nonisolated struct GameConfig: Equatable, Codable, Sendable {
+    var size = 7
+    var seconds = 60
+    var minimum = Quality.exceptional
+
+    static let standard = GameConfig()
+    var duration: String { seconds == 0 ? "Untimed" : "\(seconds)s" }
+    var timeLimit: Int? { seconds > 0 ? seconds : nil }
+
+    func valid(for mode: GameMode) -> Bool {
+        (6...8).contains(size) && (seconds > 0 || (mode == .solo && seconds == 0))
+            && seconds <= Int.max / 1_000 && (mode != .quick || self == .standard)
+    }
+}
+
+nonisolated struct Player: Identifiable, Codable, Equatable, Hashable, Sendable {
+    let id: String
+    let name: String
+    static let guest = Player(id: "guest", name: "You")
+}
+
+nonisolated struct Versions: Codable, Equatable, Sendable {
+    var format = 1
+    var dictionary = 1
+    var scoring = 1
+    var replay = 1
+    static let current = Versions()
+}
+
+nonisolated enum MatchError: LocalizedError {
+    case invalid, incompatible, alreadyPlayed, unavailable, tooLarge
+
+    var errorDescription: String? {
+        switch self {
+        case .invalid: "The match data could not be verified."
+        case .incompatible: "This match needs a different version of Anagram Arena."
+        case .alreadyPlayed: "This round has already started."
+        case .unavailable: "This match is unavailable. Try refreshing your matches."
+        case .tooLarge: "The result exceeds Game Center's data limit. It is saved on this device."
+        }
+    }
+}
+
+nonisolated struct MatchPlan: Codable, Equatable, Identifiable, Sendable {
+    let id: String
+    let mode: GameMode
+    let created: Date
+    let config: GameConfig
+    let key: String
+    let homes: [Int]
+    let percentile: Double
+    let maximum: Int
+    let possible: [Int]
+    let points: [Int]
+    var versions = Versions.current
+
+    var gameCenterID: String? { mode.isAsync ? id : nil }
+    var quality: Quality { Quality(percentile: percentile) }
+    var total: Int { possible.reduce(0, +) }
+    var preview: String { "\u{2248}\((maximum + 500) / 1_000)k max" }
+
+    init(id: String = UUID().uuidString, mode: GameMode, created: Date = .now,
+         config: GameConfig, board: Board, percentile: Double) {
+        self.id = id
+        self.mode = mode
+        self.created = created
+        self.config = config
+        self.percentile = percentile
+        key = String(board.letters)
+        homes = board.letters.indices.shuffled()
+        maximum = board.maximum
+        points = board.points
+        var counts = Array(repeating: 0, count: 9)
+        for word in board.solutions { counts[word.utf8.count] += 1 }
+        possible = counts
+    }
+
+    func checkShape() throws {
+        guard versions.format == Versions.current.format else { throw MatchError.incompatible }
+        guard config.valid(for: mode), !id.isEmpty, id.utf8.count < 256,
+              key.utf8.count == config.size, key.utf8.allSatisfy({ (65...90).contains($0) }),
+              homes.sorted() == Array(0..<config.size), (0...1).contains(percentile),
+              quality.rawValue >= config.minimum.rawValue,
+              (1...10_000_000).contains(maximum), points.count == 9, possible.count == 9,
+              points.allSatisfy({ (0...100_000).contains($0) }),
+              possible.allSatisfy({ (0...100_000).contains($0) }), possible[config.size] > 0
+        else { throw MatchError.invalid }
+    }
+}
+
+nonisolated struct WordHit: Codable, Equatable, Sendable {
+    let word: String
+    let points: Int
+    let ms: Int
+}
+
+nonisolated struct Performance: Codable, Equatable, Sendable {
+    let start: Date
+    var elapsedMS = 0
+    var words: [WordHit] = []
+    var invalid = 0
+    var repeated = 0
+    var taps = 0
+    var forfeited = false
+
+    var score: Int { words.reduce(0) { $0 + $1.points } }
+    var elapsed: Double { Double(elapsedMS) / 1_000 }
+    var finish: Date { start.addingTimeInterval(elapsed) }
+    var found: Set<String> { Set(words.map(\.word)) }
+
+    func qualifies(seconds: Int) -> Bool {
+        !forfeited || (seconds > 0 && elapsedMS >= seconds * 250)
+    }
+
+    func validate(for plan: MatchPlan, solutions: Set<String>) throws {
+        let limit = plan.config.seconds * 1_000
+        guard elapsedMS >= 0, limit == 0 || (forfeited ? elapsedMS <= limit : elapsedMS == limit),
+              [invalid, repeated, taps].allSatisfy({ (0...100_000_000).contains($0) }),
+              words.count <= solutions.count, words.count == found.count else { throw MatchError.invalid }
+        var previous = 0
+        for hit in words {
+            guard solutions.contains(hit.word), hit.ms >= previous, hit.ms <= elapsedMS,
+                  hit.points == plan.points[hit.word.utf8.count] else { throw MatchError.invalid }
+            previous = hit.ms
+        }
+    }
+}
+
+nonisolated enum Outcome: String, Codable, CaseIterable, Sendable {
+    case win = "Win", loss = "Loss", tie = "Tie"
+
+    static func resolve(_ local: Performance, _ other: Performance) -> Outcome? {
+        if local.forfeited && other.forfeited { return nil }
+        if local.forfeited { return .loss }
+        if other.forfeited { return .win }
+        if local.score == other.score { return .tie }
+        return local.score > other.score ? .win : .loss
+    }
+}
+
+nonisolated enum MatchPhase: String, Codable, Sendable {
+    case sending, invited, ready, playing, submitting, waiting, completed, declined, interrupted
+}
+
+/// Always from the device owner's perspective. Never expose the other round to
+/// presentation or statistics until both results are committed.
+nonisolated struct MatchRecord: Codable, Equatable, Identifiable, Sendable {
+    let plan: MatchPlan
+    let me: Player
+    var opponent: Player?
+    var phase: MatchPhase
+    private(set) var started: Date?
+    private(set) var local: Performance?
+    private var remote: Performance?
+    private(set) var completed: Date?
+    var bookmark = false
+    var bookmarkDate = Date.distantPast
+
+    var id: String { plan.id }
+    var date: Date { completed ?? local?.finish ?? plan.created }
+    var rival: Performance? { phase == .completed && local != nil ? remote : nil }
+    var outcome: Outcome? {
+        guard let local, let rival else { return nil }
+        return .resolve(local, rival)
+    }
+    var canReview: Bool { local != nil }
+    var hasForfeit: Bool { local?.forfeited == true || rival?.forfeited == true }
+    var archived: Bool { [.completed, .interrupted, .declined].contains(phase) }
+
+    init(plan: MatchPlan, me: Player, opponent: Player? = nil, phase: MatchPhase = .ready) {
+        self.plan = plan
+        self.me = me
+        self.opponent = opponent
+        self.phase = phase
+    }
+
+    mutating func respond(accept: Bool) throws {
+        guard phase == .invited, plan.mode == .friend else { throw MatchError.invalid }
+        phase = accept ? .ready : .declined
+    }
+
+    mutating func begin(at date: Date = .now) throws {
+        guard phase == .ready, started == nil, local == nil else { throw MatchError.alreadyPlayed }
+        started = date
+        phase = .playing
+    }
+
+    mutating func finish(_ result: Performance) throws {
+        guard phase == .playing, local == nil else { throw MatchError.alreadyPlayed }
+        local = result
+        phase = plan.mode == .solo ? .completed : .submitting
+        if phase == .completed { completed = result.finish }
+    }
+
+    mutating func resolve(other: Performance, at date: Date) throws {
+        guard local != nil, opponent != nil, plan.mode != .solo, phase != .declined,
+              remote == nil || remote == other else { throw MatchError.invalid }
+        remote = other
+        completed = completed ?? date
+        phase = .completed
+    }
+}
+
+/// Separate detail payload; no replay reads for lists or career calculations.
+nonisolated struct MatchDetail: Codable, Equatable, Sendable {
+    let solutions: Set<String>
+    var localTape: Data?
+    var rivalTape: Data?
+}
+
+nonisolated struct SavedMatch: Codable, Equatable, Sendable {
+    var record: MatchRecord
+    var detail: MatchDetail
+}
