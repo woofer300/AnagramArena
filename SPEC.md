@@ -11,6 +11,11 @@ Use Swift and SwiftUI. Keep game logic independent of rendering. Preserve the ex
 - The versioned event tape records monotonic millisecond deltas and opcodes for selecting/returning individual tile IDs, shuffling with home assignments, clearing, submission verdicts and termination. Accepted words retain raw spelling, time and points. Decode against archived answers and scores, not a future dictionary. Validate versions, plan, results and replay independently before use.
 - Require compatible rules and recording formats before starting a multiplayer round. For a finished turn with both results, verify the dictionary, scoring, board and both performances even if the recording format is unknown. A malformed or incompatible tape makes only that replay unavailable. Never relax validation of the result to recover a tape.
 
+## Learn to play
+
+- Use the indexed seven-letter CARTONS board with a fixed opening order. Verify its maximum and the suggested words against the bundled vocabulary. CAT and CATS demonstrate the scoring jump from three to four letters. Accept other words, including a longer word first. Give credit for returning a tile, clearing a selection and shuffling even if tried out of order. Invalid and repeated submissions get ordinary feedback without advancing the scoring lessons.
+- Use an isolated untimed `PlaySession` with the same input, motion, scoring, masking, sound and haptics. Never start a match, forfeit, save a recording, publish progress or add to Career, history or an archive. Keep all normal tile actions available throughout the lesson.
+
 ## Start a round
 
 - Home provides Play Online, Challenge Friend, Solo Practice, active games and the five most recent reviewable results. A declined invitation must not displace a result. Hide empty sections; badge invitations and actionable turns. Friends lists searchable, authorized Game Center friends, with native management and challenge actions. Career contains the full chronological history. Settings and the setup shortcuts share persistent sound and haptic preferences. Remember solo settings, with a reset to the default in Settings. Keep tabs off the setup, gameplay and results screens.
