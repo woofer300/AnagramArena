@@ -6,9 +6,22 @@ enum CareerPage: String, CaseIterable {
 
 struct CareerView: View {
     @Environment(Arena.self) private var arena
+    @State private var position = ScrollPosition(edge: .top)
+    @State private var performance: (request: PerformanceRequest, report: PerformanceReport)?
+
+    private struct PerformanceRequest: Equatable {
+        let revision: Int
+        let filter: MatchFilter
+    }
+
+    private var performanceRequest: PerformanceRequest? {
+        guard let store = arena.store, store.cachedCareer?.games.isEmpty == false else { return nil }
+        return PerformanceRequest(revision: store.revision, filter: arena.performanceFilter)
+    }
 
     var body: some View {
         @Bindable var arena = arena
+        let request = performanceRequest
         VStack(spacing: 14) {
             PageHeading(title: "Career")
             Picker("Career", selection: $arena.careerPage) {
@@ -27,17 +40,46 @@ struct CareerView: View {
                         } else if arena.careerPage == .overview {
                             OverviewView(data: data)
                         } else {
-                            PerformanceView(data: data, filter: $arena.performanceFilter)
+                            let report = performance?.request.filter == arena.performanceFilter ? performance?.report : nil
+                            PerformanceView(report: report, filter: $arena.performanceFilter)
                         }
                     }
                 }
             }
             .scrollIndicators(.hidden)
-            .id(arena.careerPage)
+            .scrollPosition($position)
+            .onChange(of: arena.careerPage) { position.scrollTo(edge: .top) }
         }
         .padding(.horizontal, 20).padding(.top, 16).frame(maxWidth: 520)
         .frame(maxWidth: .infinity)
         .background { ArenaBackdrop() }
+        .task(id: request) {
+            guard let request, request != performance?.request, let data = arena.store?.cachedCareer else { return }
+            let result = await Self.compute(data, filter: request.filter)
+            if !Task.isCancelled, request == performanceRequest { performance = (request, result) }
+        }
+    }
+
+    @concurrent
+    private nonisolated static func compute(_ data: CareerData, filter: MatchFilter) async -> PerformanceReport {
+        data.performance(filter: filter)
+    }
+}
+
+struct CareerProgress: View {
+    var label: String?
+    @State private var visible = false
+
+    var body: some View {
+        ZStack {
+            if visible {
+                if let label { ProgressView(label) } else { ProgressView() }
+            }
+        }
+        .task {
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            visible = true
+        }
     }
 }
 
@@ -48,21 +90,26 @@ struct CareerLoader<Content: View>: View {
     @State private var snapshot: (revision: Int, data: CareerData)?
     @State private var failed = false
 
+    private var data: CareerData? {
+        if opponentID == nil, let cached = arena.store?.cachedCareer { return cached }
+        return snapshot?.data
+    }
+
     var body: some View {
         Group {
             if failed {
                 Button("Retry loading statistics") { Task { await load() } }.padding()
-            } else if let snapshot {
-                content(snapshot.data).id(snapshot.revision)
+            } else if let data {
+                content(data)
             } else {
-                ProgressView("Reading games").padding(32)
+                CareerProgress(label: "Reading games").padding(32)
             }
         }
         .task(id: arena.store?.revision) { await load() }
     }
 
     private func load() async {
-        guard let store = arena.store else { return }
+        guard let store = arena.store, snapshot?.revision != store.revision else { return }
         let revision = store.revision
         failed = false
         do {
@@ -70,7 +117,9 @@ struct CareerLoader<Content: View>: View {
             if !Task.isCancelled, arena.store === store, store.revision == revision {
                 snapshot = (revision, loaded)
             }
-        } catch { if !Task.isCancelled { failed = true } }
+        } catch {
+            if !Task.isCancelled, arena.store === store, store.revision == revision { failed = true }
+        }
     }
 }
 

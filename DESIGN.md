@@ -149,9 +149,12 @@ moving artwork is hidden from hit testing and accessibility.
 
 ### Career and friends
 
-Use the native segmented picker under the Career title. Group related
-measurements with flat rows, thin tracks and disclosure groups, not a card
-per value. The lifetime points figure uses the score motif. W/L/T indicators
+Use the native segmented picker under the Career title. Return to the top
+when switching sections. Show cached content or a known empty state immediately,
+without flashing a spinner. Reserve progress indicators for waits over 250 ms.
+
+Group related measurements with flat rows, thin tracks and disclosure groups,
+not a card per value. The lifetime points figure uses the score motif. W/L/T indicators
 read from oldest to newest and use text as well as lime, coral and mint.
 Score trends are mint with a heavier lime rolling average. In head-to-head
 comparisons keep the local player on the left as in Results. Anchor the first

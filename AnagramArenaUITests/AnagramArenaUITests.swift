@@ -303,6 +303,11 @@ final class AnagramArenaUITests: XCTestCase {
         app.swipeUp()
         XCTAssertTrue(app.staticTexts["Average round"].isHittable)
         snapshot("Round progression")
+        buttons["Overview"].tap()
+        XCTAssertTrue(app.staticTexts["Unique words"].isHittable)
+        buttons["Performance"].tap()
+        XCTAssertTrue(buttons["Default setup"].isHittable)
+        XCTAssertTrue(app.staticTexts["Average score"].exists)
     }
 
     func testSettingsAndOfflineAccess() {

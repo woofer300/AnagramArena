@@ -46,6 +46,7 @@ final class MatchStore {
     let scope: String
     private let context: ModelContext
     private(set) var revision = 0
+    private(set) var cachedCareer: CareerData?
 
     static func open(inMemory: Bool = false) throws -> ModelContainer {
         let schema = Schema([MatchEntry.self, MatchPayload.self])
@@ -58,6 +59,13 @@ final class MatchStore {
         self.scope = scope
         context = ModelContext(container)
         context.autosaveEnabled = false
+
+        // A single ID is enough to rule out an empty profile without decoding history.
+        var query = FetchDescriptor<MatchEntry>(predicate: #Predicate { $0.scope == scope })
+        query.fetchLimit = 1
+        if (try? context.fetchIdentifiers(query).isEmpty) == true {
+            cachedCareer = CareerData([])
+        }
     }
 
     private func entry(_ id: String) throws -> MatchEntry? {
@@ -103,7 +111,11 @@ final class MatchStore {
     }
 
     func career(opponent: String? = nil) async throws -> CareerData {
-        try await Self.readCareer(container: container, scope: scope, opponent: opponent)
+        if let cachedCareer, opponent == nil || cachedCareer.games.isEmpty { return cachedCareer }
+        let requestedRevision = revision
+        let data = try await Self.readCareer(container: container, scope: scope, opponent: opponent)
+        if opponent == nil, revision == requestedRevision, !Task.isCancelled { cachedCareer = data }
+        return data
     }
 
     private nonisolated static func enumerate(_ container: ModelContainer, scope: String, opponent: String? = nil,
@@ -138,10 +150,14 @@ final class MatchStore {
         return (players, durations)
     }
 
-    private func commit(visibleChange: Bool = true) throws {
+    private func commit(changing record: MatchRecord? = nil) throws {
         do {
             try context.save()
-            if visibleChange { revision += 1 }
+            if let record {
+                // Invitations and start receipts don't change personal statistics.
+                if record.canReview { cachedCareer = nil }
+                revision += 1
+            }
         } catch {
             context.rollback()
             throw error
@@ -183,7 +199,7 @@ final class MatchStore {
         } else {
             context.insert(MatchPayload(key: key, data: bytes))
         }
-        try commit()
+        try commit(changing: record)
     }
 
     @discardableResult
@@ -194,7 +210,7 @@ final class MatchStore {
         record.bookmarkDate = max(date, record.bookmarkDate.addingTimeInterval(0.001))
         row.summary = try PropertyListEncoder().encode(record)
         row.dirty = record.readyForCloud
-        try commit()
+        try commit(changing: record)
         return record
     }
 
@@ -227,7 +243,7 @@ final class MatchStore {
             try context.enumerate(query, batchSize: 128, allowEscapingMutations: true) { row in
                 row.dirty = try row.read().readyForCloud
             }
-            try commit(visibleChange: false)
+            try commit()
         } catch {
             context.rollback()
             throw error
@@ -246,7 +262,7 @@ final class MatchStore {
         }
         if let row = try entry(id), row.dirty != (merged != server) {
             row.dirty = merged != server
-            try commit(visibleChange: false)
+            try commit()
         }
         return nil
     }

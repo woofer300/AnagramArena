@@ -135,6 +135,27 @@ struct StatisticsTests {
         #expect(data.performance(filter: .standard).count == 21)
     }
 
+    @Test @MainActor func careerCacheFollowsPersonalAndSyncedResults() async throws {
+        let container = try MatchStore.open(inMemory: true)
+        let store = MatchStore(container: container, scope: challenger.id)
+        #expect(store.cachedCareer?.games.isEmpty == true)
+        try store.save(testMatch(phase: .invited))
+        #expect(store.cachedCareer?.games.isEmpty == true)
+
+        var match = SavedMatch(record: try game(performance(2)), detail: MatchDetail(solutions: testBoard.solutions))
+        try store.save(match)
+        let waiting = try await store.career()
+        #expect(waiting.lifetime.games == 1 && waiting.competition().record.games == 0)
+        let unrelated = try await store.career(opponent: "someone else")
+        #expect(unrelated.games.isEmpty && store.cachedCareer?.lifetime.games == 1)
+
+        try match.record.resolve(other: performance(1), at: epoch.addingTimeInterval(120))
+        _ = try store.incorporate(match)
+        let refreshed = try await store.career()
+        #expect(refreshed.lifetime.games == 1 && refreshed.competition().record.wins == 1)
+        #expect(MatchStore(container: container, scope: opponent.id).cachedCareer?.games.isEmpty == true)
+    }
+
     @Test @MainActor func summaryQueriesAndLayouts() async throws {
         let arena = Arena()
         let store = try MatchStore(container: MatchStore.open(inMemory: true), scope: "test")
@@ -159,14 +180,18 @@ struct StatisticsTests {
 
     @Test @MainActor func offlineAndEmptyStates() async throws {
         let arena = Arena()
-        arena.store = try MatchStore(container: MatchStore.open(inMemory: true), scope: "offline")
+        let store = try MatchStore(container: MatchStore.open(inMemory: true), scope: "offline")
+        arena.store = store
         try await render(CareerView().environment(arena), name: "Career empty")
+        arena.careerPage = .performance
+        try await render(CareerView().environment(arena), name: "Career empty performance")
         try await render(FriendsView().environment(arena), name: "Friends signed out")
         try await render(OnlineView().environment(arena), name: "Online signed out")
-        let data = CareerData([try game(performance(1), mode: .solo)])
-        let filter = MatchFilter(size: 6)
-        #expect(data.performance(filter: filter).count == 0)
-        try await render(ScrollView { PerformanceView(data: data, filter: .constant(filter)).padding(20) }.environment(arena),
-                         name: "Performance empty")
+        let record = try game(performance(1), mode: .solo)
+        try store.save(SavedMatch(record: record, detail: MatchDetail(solutions: testBoard.solutions)))
+        arena.performanceFilter = MatchFilter(size: 6)
+        let data = try await store.career()
+        #expect(data.performance(filter: arena.performanceFilter).count == 0)
+        try await render(CareerView().environment(arena), name: "Performance empty")
     }
 }

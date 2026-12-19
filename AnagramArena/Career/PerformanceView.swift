@@ -2,9 +2,8 @@ import Charts
 import SwiftUI
 
 struct PerformanceView: View {
-    let data: CareerData
+    let report: PerformanceReport?
     @Binding var filter: MatchFilter
-    @State private var report: PerformanceReport?
     @State private var showFilters = false
     @State private var metric = TrendMetric.score
 
@@ -41,20 +40,11 @@ struct PerformanceView: View {
                     progression(report)
                 }
             } else {
-                ProgressView("Calculating").frame(maxWidth: .infinity).padding()
+                CareerProgress(label: "Calculating").frame(maxWidth: .infinity).padding()
             }
         }
         .padding(.bottom, 32)
         .sheet(isPresented: $showFilters) { FilterSheet(filter: $filter, performance: true) }
-        .task(id: filter) {
-            let result = await Self.compute(data, filter: filter)
-            if !Task.isCancelled { report = result }
-        }
-    }
-
-    @concurrent
-    private nonisolated static func compute(_ data: CareerData, filter: MatchFilter) async -> PerformanceReport {
-        data.performance(filter: filter)
     }
 
     private var filterDescription: String {

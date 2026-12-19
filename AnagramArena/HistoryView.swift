@@ -70,8 +70,8 @@ struct HistoryView: View {
             ForEach(records) { record in
                 MatchRow(record: record, showBookmark: true)
             }
-            if more {
-                ProgressView().frame(maxWidth: .infinity).padding()
+            if more && arena.store?.cachedCareer?.games.isEmpty != true {
+                CareerProgress().frame(maxWidth: .infinity).padding()
                     .task(id: offset) { await nextPage() }
             } else if failed {
                 Button("Retry loading history") { reset() }.padding(.vertical)
