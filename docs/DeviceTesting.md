@@ -24,6 +24,11 @@ Xcode's test report against the [design references](../DESIGN.md). Swift
 Testing runs the game, persistence and injected multiplayer suites; XCTest
 drives the app through XCUITest. Neither simulates two physical thumbs.
 
+To see first launch again without clearing a simulator's history, launch with
+`-onboardingComplete NO`. Remove that argument before checking that a skip
+or completion persists. Use Settings > How to Play for a fresh board lesson
+without the welcome screen.
+
 ## Before testing
 
 1. In Xcode, select the existing app target and team. Keep bundle ID
@@ -50,6 +55,12 @@ drives the app through XCUITest. Neither simulates two physical thumbs.
 
 ## Two phones
 
+- [ ] **First launch.** Learn on one device and skip on the other. Background
+  the lesson with a tile selected, return and finish it. Check that Settings >
+  How to Play starts fresh, relaunch goes to Home and neither history nor
+  Career changes on either device. Verify that Game Center sign-in leaves
+  the lesson in place but opening a turn or accepting a live invitation
+  takes you to the preview or lobby.
 - [ ] **Two-thumb play.** On both sizes, select and return repeated letters,
   clear, shuffle mid-word and submit consecutive words before the tiles settle.
   Check the next tap is accepted immediately. Try Sound and Haptics separately,

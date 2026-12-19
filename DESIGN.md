@@ -16,6 +16,7 @@ colors, drawing a second kind of key or adding a separate animation system.
 | :---: | :---: | :---: | :---: |
 | <img src="docs/design/setup.png" width="172" alt="Seven letters, 60 seconds and Exceptional+ selected"> | <img src="docs/design/play-timed.png" width="172" alt="Seven bank tiles and disabled Submit"> | <img src="docs/design/results.png" width="172" alt="Final score, progress bars, scored word and replay actions"> | <img src="docs/design/answers.png" width="172" alt="Missed filter selected with solutions grouped by length"> |
 
+- First launch: [Welcome](docs/design/welcome.png), [first word](docs/design/tutorial.png), [scoring jump](docs/design/tutorial-score.png), [returning a tile](docs/design/tutorial-edit.png) and [board quality and solo start](docs/design/tutorial-complete.png).
 - Setup: [Elite with sound and haptics off](docs/design/home-maximum.png), [Custom time](docs/design/custom-time.png), [How to play](docs/design/how-to-play.png).
 - Play: [Eight-letter practice with three tiles selected](docs/design/play-practice.png), [successful submission during score count-up](docs/design/play-feedback.png), [automatic submission at zero](docs/design/play-time-up.png).
 - Asynchronous play: [turn preview](docs/design/turn-preview.png), [turn claimed on another device](docs/design/reserved-turn.png) and [waiting for a result](docs/design/waiting-results.png).
@@ -23,7 +24,7 @@ colors, drawing a second kind of key or adding a separate animation system.
 - Results: [No words scored](docs/design/results-empty.png). Answers remains available.
 - Watch: [Finished solo replay](docs/design/replay.png), [two-player replay](docs/design/replay-dual.png), [one available recording](docs/design/replay-partial.png) and [comparison](docs/design/comparison.png).
 - Career: [Overview](docs/design/career.png), [performance trends](docs/design/performance.png), [average round](docs/design/progression.png), [history](docs/design/history.png) and [rivalry](docs/design/rivalry.png).
-- [Settings](docs/design/settings.png) keeps private sync status and retry beside account and gameplay preferences.
+- [Settings](docs/design/settings.png) keeps How to Play near the sound and haptics controls and shows private sync status beside the retry action.
 
 These are full-resolution iOS 27.3 Simulator captures from different rounds.
 Setup and play use an iPhone SE (3rd generation). Multiplayer and populated
@@ -98,8 +99,8 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 
 ### [First launch and tutorial](AnagramArena/Play/TutorialView.swift)
 
-- Welcome pairs the wordmark and track lines with four real tile faces. Rearrange the same letters to show anagrams. Keep them still with Reduce Motion. Use one lime Learn to play key and a mint Skip tutorial action.
-- Reuse Play's stationary controls and both tile rows. Pair the infinity symbol and Tutorial with Skip in the top bar. Five short strokes mark progress above a mint prompt. Leave a separate lane for floating submissions. A mint outline follows the next suggested tile or control, with a small pointer below bank tiles. These are nonblocking hints, not hit targets.
+- Welcome pairs the wordmark and track lines with four real tile faces. Show CAST, CATS and ACTS once, fading only the changing letters. Keep them still with Reduce Motion. Use one lime Learn to play key and a mint Skip tutorial action.
+- Reuse Play's stationary controls and both tile rows. Pair the infinity symbol and Tutorial with Skip in the top bar. Five short strokes mark progress above a mint prompt. Reserve `min(120, 0.11 * H)` for floating submissions and let the tutorial score shrink on short screens. A mint outline follows the next suggested tile or control, with a small pointer below bank tiles. These are nonblocking hints, not hit targets.
 - Once the player has practiced all five skills, change Skip to Finish and leave the board playable. The completion screen pairs a short tutorial total with flat board-quality rows. Emphasize the standard preset in lime, preview the next board without revealing its letters and keep Start solo game and Home together.
 - Settings > How to Play reopens the interactive lesson. The question marks on Home and setup still open the short scoring reference.
 
@@ -201,6 +202,8 @@ phone and seven on a large one. Compare alignment, contrast, reach and states,
 not randomized letters or a particular frame of a score animation.
 
 Use the PNG attachments from [AnagramArenaUITests](AnagramArenaUITests/AnagramArenaUITests.swift):
+`testTutorialToStandardSolo()` for first launch through the board-quality preview,
+`testSettingsAndOfflineAccess()` for Settings,
 `testPreferencesAndBoardConstraints()` for setup settings and help, `testCustomTimedRound()`
 for custom time, timed play and expiry, and `testPracticeAnswersAndReplay()` for selection,
 feedback, Answers and scored results. Capture default setup after the trophy

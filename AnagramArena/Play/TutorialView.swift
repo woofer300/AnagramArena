@@ -65,13 +65,14 @@ private struct WelcomeView: View {
     let learn: () -> Void
     let skip: () -> Void
     @State private var example = 0
-    private let words = ["CATS", "CAST", "ACTS"]
+    private let words = ["CAST", "CATS", "ACTS"]
 
     var body: some View {
         GeometryReader { geometry in
             let width = min(geometry.size.width, 480)
             let compact = geometry.size.height < 680
             let key = width * 0.145
+            let letters = Array(words[example])
             VStack(spacing: 0) {
                 Spacer()
                 VStack(spacing: 16) {
@@ -81,13 +82,14 @@ private struct WelcomeView: View {
                 Spacer()
                 VStack(spacing: 22) {
                     HStack(spacing: 7) {
-                        ForEach(Array(words[example]), id: \.self) { letter in
-                            LetterTile(letter: letter, selected: false, width: key, height: key * 1.24, radius: 13)
+                        ForEach(letters.indices, id: \.self) { index in
+                            LetterTile(letter: letters[index], selected: false, width: key, height: key * 1.24, radius: 13)
                         }
                     }
+                    .contentTransition(.opacity)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("CATS, CAST and ACTS use the same letters.")
-                    Text("How many words can you find\nbefore time runs out?")
+                    .accessibilityLabel("CAST, CATS and ACTS use the same letters.")
+                    Text("How many words can you find\nwith the same letters?")
                         .font(.arenaBold(compact ? 20 : 22))
                         .multilineTextAlignment(.center)
                 }
@@ -109,9 +111,9 @@ private struct WelcomeView: View {
         }
         .task(id: reduceMotion) {
             guard !reduceMotion else { return }
-            while !Task.isCancelled {
+            for index in words.indices.dropFirst() {
                 do { try await Task.sleep(for: .seconds(2)) } catch { return }
-                withAnimation(.easeOut(duration: 0.22)) { example = (example + 1) % words.count }
+                withAnimation(.easeInOut(duration: 0.22)) { example = index }
             }
         }
     }
