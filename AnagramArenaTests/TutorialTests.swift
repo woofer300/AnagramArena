@@ -30,12 +30,10 @@ struct TutorialTests {
             case .submit:
                 try #require(session.round.canSubmit)
                 tutorial.send(.submit)
-            case .clear:
-                #expect(session.round.selection.count == 2)
-                tutorial.send(.clear)
             case .shuffle:
-                #expect(session.round.selection.isEmpty && session.round.homes == original)
+                #expect(session.round.selection.count == 2 && session.round.homes == original)
                 tutorial.send(.shuffle)
+                #expect(session.round.selection.isEmpty)
             case .finish: break
             }
             if tutorial.step == .ready { break }
@@ -44,7 +42,7 @@ struct TutorialTests {
         #expect(session.round.found == ["CAT", "CATS"] && session.round.score == 500)
         #expect(session.motion.score.target == 500 && session.round.homes != original)
         #expect(sounds.contains(.score(3)) && sounds.contains(.score(4)))
-        #expect(sounds.suffix(3) == [.putBack, .putBack, .shuffle])
+        #expect(sounds.suffix(2) == [.putBack, .shuffle])
 
         try spell("STAR", in: tutorial)
         tutorial.send(.submit)
@@ -54,7 +52,6 @@ struct TutorialTests {
     @Test func explorationUsesRealVerdictsAndNeverForfeits() async throws {
         let tutorial = try await Tutorial { _ in }
         let session = tutorial.session
-        tutorial.send(.clear)
         tutorial.send(.shuffle)
         try spell("NTC", in: tutorial)
         tutorial.send(.submit)
@@ -71,13 +68,11 @@ struct TutorialTests {
         #expect(tutorial.step == .returnTile && session.round.score == 600)
         try spell("A", in: tutorial)
         tutorial.send(.tap(.word(0)))
-        #expect(tutorial.step == .clear)
+        #expect(tutorial.step == .ready)
         try spell("T", in: tutorial)
         tutorial.send(.forfeit)
         tutorial.send(.finishPractice)
         #expect(session.round.end == nil && session.round.selection.count == 1 && session.resultsAt == nil)
-        tutorial.send(.clear)
-        #expect(tutorial.step == .ready)
     }
 
     @Test func guidanceFollowsLettersAfterShuffleAndNeverAsksForADuplicate() async throws {

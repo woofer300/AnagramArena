@@ -134,7 +134,6 @@ struct TutorialPrompt: View {
             }
             .padding(.bottom, 6)
             HStack(spacing: 8) {
-                if hint.target == .clear { Image(systemName: "delete.left") }
                 if hint.target == .shuffle { Image(systemName: "shuffle") }
                 Text(hint.title)
             }

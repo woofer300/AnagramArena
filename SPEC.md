@@ -14,10 +14,10 @@ Use Swift and SwiftUI. Keep game logic independent of rendering. Preserve the ex
 ## Learn to play
 
 - Start the first launch with **Learn to play** and **Skip tutorial**. Skipping or exiting returns to Home. Remember a skip or a completed lesson in local defaults, independently of accounts, saved setup and CloudKit. Settings > How to Play starts a fresh lesson without the welcome screen.
-- Use the indexed seven-letter CARTONS board with a fixed opening order. Verify its maximum and the suggested words against the bundled vocabulary. CAT and CATS demonstrate the scoring jump from three to four letters. Accept other words, including a longer word first. Give credit for returning a tile, clearing a selection and shuffling even if tried out of order. Invalid and repeated submissions get ordinary feedback without advancing the scoring lessons.
+- Use the indexed seven-letter CARTONS board with a fixed opening order. Verify its maximum and the suggested words against the bundled vocabulary. CAT and CATS demonstrate the scoring jump from three to four letters. Accept other words, including a longer word first. Give credit for returning a tile and shuffling even if tried out of order. Invalid and repeated submissions get ordinary feedback without advancing the scoring lessons.
 - Use an isolated untimed `PlaySession` with the same input, motion, scoring, masking, sound and haptics. Never start a match, forfeit, save a recording, publish progress or add to Career, history or an archive. Keep all normal tile actions available throughout the lesson.
 - Preserve the tutorial across backgrounding, sign-in and account changes. Run normal Game Center authentication and archive reconciliation. A match notification the player opens, an invitation they accept or a challenge they initiate takes precedence over onboarding without marking an unfinished lesson complete.
-- After all five actions, let the player continue experimenting or tap Finish. Explain the five minimum-quality presets from `Quality` together on the completion screen: rank maximum possible score, not difficulty. Offer Home or immediate solo play on a different board with `GameConfig.standard`. Only an explicit Start solo game creates a real round. Do not replace the player's saved solo setup.
+- After all four actions, let the player continue experimenting or tap Finish. Explain the five minimum-quality presets from `Quality` together on the completion screen: rank maximum possible score, not difficulty. Offer Home or immediate solo play on a different board with `GameConfig.standard`. Only an explicit Start solo game creates a real round. Do not replace the player's saved solo setup.
 
 ## Start a round
 
@@ -75,7 +75,7 @@ Design an original, polished portrait iPhone game. Aim for a modern competitive 
 ## Input, motion and feedback
 
 - Tap only. Each tile has a stable identity and a distinct randomly assigned bank home, including identical letters. Tap a bank tile to append it to the first open word slot. Its home stays empty. Tap any selected tile to return it home and close the gap by shifting later selected tiles left.
-- Clear returns the selection to its existing homes. Shuffle clears the word and reassigns all homes in one simultaneous movement, including selected tiles. Neither changes the underlying letters, timer, or found words.
+- Shuffle clears the word and reassigns all homes in one simultaneous movement, including selected tiles. It does not change the underlying letters, timer, or found words. There is no separate Clear key.
 - Submit is disabled and greyed out for 0–2 letters. At 3+ letters enable it regardless of validity. Only explicit submission or timer expiry evaluates a word. Every submission immediately clears selection and returns tiles home. Only a new valid word scores and increments the count. Duplicates and invalid words have no penalty. Use these exact feedback formats:
   - POLLS (+1200)
   - HOG (Already used)

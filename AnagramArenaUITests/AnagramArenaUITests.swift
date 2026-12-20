@@ -93,11 +93,9 @@ final class AnagramArenaUITests: XCTestCase {
         snapshot("Tutorial return")
         buttons["word.1"].tap()
         XCTAssertTrue(bank(1).exists && buttons["word.1"].label.hasPrefix("O"))
-        snapshot("Tutorial clear")
-        buttons["clear"].tap()
-        XCTAssertFalse(buttons["word.0"].exists)
         snapshot("Tutorial shuffle")
         buttons["shuffle"].tap()
+        XCTAssertFalse(buttons["word.0"].exists)
         XCTAssertTrue(buttons["finishTutorial"].waitForExistence(timeout: 3))
         snapshot("Tutorial ready")
         buttons["finishTutorial"].tap()
@@ -138,8 +136,6 @@ final class AnagramArenaUITests: XCTestCase {
         // Edit early, then find the longer word first.
         bank(4).tap()
         buttons["word.0"].tap()
-        bank(4).tap()
-        buttons["clear"].tap()
         for word in [[1, 3, 5, 0], [1, 3, 5]] {
             for column in word { bank(column).tap() }
             buttons["submit"].tap()
@@ -166,6 +162,7 @@ final class AnagramArenaUITests: XCTestCase {
         snapshot("Practice")
         for index in [0, 7, 3] { bank(index).tap() }
         XCTAssertTrue(buttons["word.2"].exists)
+        XCTAssertFalse(buttons["clear"].exists)
         XCTAssertTrue(buttons["submit"].isEnabled)
         snapshot("Selected")
         buttons["word.1"].tap()

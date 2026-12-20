@@ -18,11 +18,11 @@ private extension BoardLibrary {
 @Observable
 final class Tutorial {
     enum Step: Int, CaseIterable {
-        case firstWord, longerWord, returnTile, clear, shuffle, ready
+        case firstWord, longerWord, returnTile, shuffle, ready
     }
 
     enum Target: Equatable {
-        case tile(Int), submit, clear, shuffle, finish
+        case tile(Int), submit, shuffle, finish
     }
 
     struct Hint {
@@ -63,9 +63,8 @@ final class Tutorial {
                 practiced.insert(.longerWord)
             }
         case .returned: practiced.insert(.returnTile)
-        case .cleared: practiced.insert(.clear)
         case .shuffled: practiced.insert(.shuffle)
-        case .selected, nil: break
+        case .selected, .cleared, nil: break
         }
     }
 
@@ -82,12 +81,6 @@ final class Tutorial {
             let tile = round.selection[1]
             return Hint(title: "Tap the selected \(round.board.letters[tile])",
                         detail: "It goes home and the gap closes.", target: .tile(tile))
-        case .clear:
-            if round.selection.isEmpty {
-                return Hint(title: "Try Clear", detail: "Pick a tile to start a new word.", target: .tile(nextTile(round)))
-            }
-            return Hint(title: "Clear your word", detail: "Send all selected tiles back at once.",
-                        target: .clear)
         case .shuffle:
             return Hint(title: "Shuffle the tiles", detail: "Mix up the same letters to spot new words.",
                         target: .shuffle)

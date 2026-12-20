@@ -96,16 +96,6 @@ struct PlayView: View {
             .tutorialHighlight(target == .shuffle, radius: 16)
             .accessibilityLabel("Shuffle")
             .accessibilityIdentifier("shuffle")
-            Button { send(.clear) } label: {
-                Image(systemName: "delete.left")
-                    .font(.system(size: 20, weight: .semibold))
-                    .frame(width: 44, height: 48)
-            }
-            .buttonStyle(.plain)
-            .tutorialHighlight(target == .clear, radius: 14)
-            .accessibilityLabel("Clear word")
-            .accessibilityIdentifier("clear")
-            .disabled(session.round.selection.isEmpty)
             if mode != .solo {
                 Button { confirming = true } label: {
                     Image(systemName: "flag").frame(width: 38, height: 48)

@@ -100,8 +100,8 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 ### [First launch and tutorial](AnagramArena/Play/TutorialView.swift)
 
 - Welcome pairs the wordmark and track lines with four real tile faces. Show CAST, CATS and ACTS once, fading only the changing letters. Keep them still with Reduce Motion. Use one lime Learn to play key and a mint Skip tutorial action.
-- Reuse Play's stationary controls and both tile rows. Pair the infinity symbol and Tutorial with Skip in the top bar. Five short strokes mark progress above a mint prompt. Leave `min(90, 0.065 * H)` between the prompt and Submit and let the tutorial score shrink on short screens. A mint outline follows the next suggested tile or control, with a small pointer below bank tiles. These are nonblocking hints, not hit targets.
-- Once the player has practiced all five skills, change Skip to Finish and leave the board playable. The completion screen pairs a short tutorial total with flat board-quality rows. Emphasize the standard preset in lime, preview the next board without revealing its letters and keep Start solo game and Home together.
+- Reuse Play's stationary controls and both tile rows. Pair the infinity symbol and Tutorial with Skip in the top bar. Four short strokes mark progress above a mint prompt. Leave `min(90, 0.065 * H)` between the prompt and Submit and let the tutorial score shrink on short screens. A mint outline follows the next suggested tile or control, with a small pointer below bank tiles. These are nonblocking hints, not hit targets.
+- Once the player has practiced all four skills, change Skip to Finish and leave the board playable. The completion screen pairs a short tutorial total with flat board-quality rows. Emphasize the standard preset in lime, preview the next board without revealing its letters and keep Start solo game and Home together.
 - Settings > [How to Play](docs/design/how-to-play.png) reopens the interactive lesson directly.
 
 ### [Home](AnagramArena/HomeView.swift), [setup](AnagramArena/SetupView.swift) and sheets
@@ -116,11 +116,11 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 
 ### [Play](AnagramArena/Play/PlayView.swift) and [tile board](AnagramArena/Play/TileBoard.swift)
 
-The 48 pt top bar pairs Shuffle (58 wide) and Clear with a right-aligned `MM:SS` clock.
+The 48 pt top bar pairs Shuffle (58 wide) with a right-aligned `MM:SS` clock.
 Practice replaces the clock with a mint infinity label and a 96 pt Finish key.
 Center the score and count between flexible spacers with `min(120, 0.13 * H)`
 extra space above Submit. No keyboard, scrolling, running word list or shifting controls.
-Multiplayer adds a flag with a destructive confirmation beside Clear. In live
+Multiplayer adds a flag with a destructive confirmation beside Shuffle. In live
 play reserve 44 pt below the local total for the opponent's name, score and
 word count in mint. Use one line when they fit, otherwise center the name
 above the two numbers. Keep the tiles and feedback area fixed. The live lobby
