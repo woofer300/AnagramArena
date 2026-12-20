@@ -196,7 +196,7 @@ for a visual or audio completion before accepting the next action.
 - **Touch-down:** Each finger acts once on its logical slot. No drag selection. A bank tile moves to the first open word slot, leaving its home empty. Tapping a selected letter returns it and shifts later letters left. Submit is gray for 0-2 letters and lime at 3+, regardless of validity. Submission clears the selection immediately. Shuffle clears it and reassigns all homes together.
 - **Tiles:** Move all affected tiles simultaneously in straight lines for 220 ms. Advance by `1 - pow(0.6, dt * 60)` of the remaining distance per frame (`dt` in seconds), then snap to destination. Retarget from the current visual position. No bounce, rotation or scaling.
 - **Score:** Update the actual score, accessible value and word count immediately. Animate the displayed number by `1 - pow(0.9, dt * 60)` of the remaining difference. Retarget from the displayed curve and settle exactly when within half a point.
-- **Messages:** Start at the center of the word row, above the empty slots but behind moving and selected tiles. Rise with a quadratic ease-out for one second, fading with `1 - progress * progress`, even as the next word is built. Keep the line center at least 21 pt below Submit or Time's up. Stagger older lines upward within that space. Replays use the same motion below each player's totals. Use lime for `POLLS (+1200)`, mint for `HOG (Already used)` and coral for `UHOE (Not in the vocabulary)`.
+- **Messages:** Start at the center of the word row, above the empty slots but behind moving and selected tiles. Rise with a quadratic ease-out for one second, fading with `1 - progress * progress`, even as the next word is built. Keep the line center at least 21 pt below Submit or Time's up. Use the same full travel distance for every message. Draw newer messages above older ones without repositioning either. Replays use the same motion below each player's totals. Use lime for `POLLS (+1200)`, mint for `HOG (Already used)` and coral for `UHOE (Not in the vocabulary)`.
 - **Timing and feel:** Start directly in play. The clock turns coral at five seconds; subtle audio cues occur at three, two and one. [GameAudio](AnagramArena/Play/GameAudio.swift) supplies short preloaded sounds. Pair taps with light impacts and emphasize start, shuffle, scoring and finish. Sound and haptics are independent; sound respects silent mode.
 
 ### Ending a round
@@ -230,6 +230,8 @@ appears. For an empty result, finish a round without scoring. Keep the full
 portrait frame, use the existing filenames and keep documentation images out
 of the app bundle.
 
+Use `PlayTests.overlappingSubmissionsKeepTheirSoloTrajectory()` for the
+[overlapping feedback](docs/design/feedback-overlap.png) board at a fixed replay time.
 Use `testCustomTimedRound()` for the finished replay and `testCareerNavigation()` for
 the filter sheets and average round chart. `IndependentTurnTests.challengeScreens(large:)`
 walks through both players' previews, reservation, delivery, comparison, decline

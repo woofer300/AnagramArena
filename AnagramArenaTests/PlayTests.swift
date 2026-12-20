@@ -117,6 +117,38 @@ struct PlayTests {
         #expect(message.progress(at: time) == original.progress(at: time))
     }
 
+    @Test func overlappingSubmissionsKeepTheirSoloTrajectory() async throws {
+        let start = ContinuousClock.now
+        let session = PlaySession(board: board, seconds: nil, at: start, homes: Array(board.letters.indices))
+        func submit(_ word: String, at ms: Int) throws {
+            let time = start + .milliseconds(ms)
+            for letter in word {
+                let index = try #require(board.letters.firstIndex(of: letter))
+                session.send(.tap(.bank(index)), at: time)
+            }
+            session.send(.submit, at: time)
+        }
+        func tiles(replay: ContinuousClock.Instant? = nil) -> TileBoard {
+            TileBoard(round: session.round, motion: session.motion, width: 355, compact: true,
+                      send: { _ in }, playbackTime: replay)
+        }
+
+        try submit("HOG", at: 0)
+        let solo = tiles()
+        let first = try #require(solo.motion.messages.first)
+        try submit("HUG", at: 300)
+        try submit("HOG", at: 600)
+        let burst = tiles()
+        for message in burst.motion.messages {
+            for elapsed in [0, 100, 399, 400, 700, 999] {
+                let age = Duration.milliseconds(elapsed)
+                #expect(burst.feedbackY(for: message, at: message.start + age) ==
+                        solo.feedbackY(for: first, at: first.start + age))
+            }
+        }
+        try await render(tiles(replay: start + .milliseconds(850)), name: "Overlapping feedback")
+    }
+
     @Test func scoringWhileTilesReturn() throws {
         let now = ContinuousClock.now
         let session = PlaySession(board: board, seconds: nil, at: now)

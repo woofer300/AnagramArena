@@ -42,26 +42,27 @@ struct TileBoard: View {
         }
     }
 
-    private func feedback(at time: ContinuousClock.Instant) -> some View {
-        let size: CGFloat = playbackTime == nil ? 19 : (dual ? 15 : 18)
+    private var feedbackSize: CGFloat { playbackTime == nil ? 19 : (dual ? 15 : 18) }
+
+    func feedbackY(for message: FloatingMessage, at time: ContinuousClock.Instant) -> CGFloat {
         let start = rowPitch / 2
-        let travel = start + feedbackGap - size - 2
+        let travel = start + feedbackGap - feedbackSize - 2
+        return start - travel * message.rise(at: time)
+    }
+
+    private func feedback(at time: ContinuousClock.Instant) -> some View {
         let visible = motion.messages.prefix { $0.progress(at: time) < 1 }
-        // Share the available rise so a rapid burst never pushes a line into Submit.
-        let older = CGFloat(max(0, visible.count - 1))
-        let stagger = min(size + 4, travel / (older + 0.5))
         return ZStack {
-            ForEach(visible.enumerated(), id: \.element.id) { index, message in
+            ForEach(visible.reversed()) { message in
                 let age = message.progress(at: time)
-                let rise = (travel - older * stagger) * message.rise(at: time)
                 Text(message.submission.message)
-                    .font(.arenaBold(size))
+                    .font(.arenaBold(feedbackSize))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                     .foregroundStyle(feedbackColor(message.submission.verdict))
                     .shadow(color: Ink.deep, radius: 2)
                     .frame(width: width - 4)
-                    .position(x: width / 2, y: start - rise - CGFloat(index) * stagger)
+                    .position(x: width / 2, y: feedbackY(for: message, at: time))
                     .opacity(1 - age * age)
             }
         }
