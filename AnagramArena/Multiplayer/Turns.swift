@@ -170,6 +170,8 @@ final class Turns {
         } else if state.rounds[me.id] != nil {
             record.phase = .waiting
         } else if record.local != nil {
+            // A delayed pre-pass snapshot must not requeue an acknowledged result.
+            if record.phase == .waiting { return game }
             record.phase = .submitting
         } else if snapshot.invited {
             record.phase = .invited

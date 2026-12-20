@@ -93,8 +93,8 @@ struct HomeView: View {
                     active("Ready to Play") { $0.phase == .ready && $0.plan.mode == .friend }
                     active("Your Turn") { $0.phase == .ready && $0.plan.mode == .quick }
                     active("Invitations") { [.invited, .sending, .declining].contains($0.phase) }
-                    active("Pending Submissions") { $0.phase == .submitting && $0.plan.mode == .friend }
-                    active("Waiting for Opponent") { $0.phase == .waiting || ($0.phase == .submitting && $0.plan.mode == .quick) }
+                    active("Pending Submissions") { $0.phase == .submitting && $0.plan.mode.isAsync }
+                    active("Waiting for Opponent") { $0.phase == .waiting }
                     active("On Another Device") { $0.phase == .claimedElsewhere }
                     if let store = arena.store, store.activeRows.needsRetry || store.recentRows.needsRetry {
                         Button("Retry loading games") { arena.reloadRows() }.font(.arena(15))

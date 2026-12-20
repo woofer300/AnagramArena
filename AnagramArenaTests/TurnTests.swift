@@ -77,14 +77,19 @@ struct TurnTests {
         let finished = Performance(start: .now, elapsedMS: 60_000)
         try match.record.finish(finished)
         try otherStore.save(match)
+        let beforePass = port.snapshot
         port.failAfterWrite = true
         await #expect(throws: URLError.self) { try await guest.refresh(initial.id) }
         #expect(try otherStore.summary(initial.id)?.phase == .submitting)
         port.failAfterWrite = false
         let pending = try await guest.refresh(initial.id)
         #expect(pending?.phase == .waiting && pending?.local == finished)
-        _ = try await guest.refresh(initial.id)
+        let delivered = port.snapshot
+        port.snapshot = beforePass
+        let stale = try await guest.refresh(initial.id)
+        #expect(stale?.phase == .waiting)
         #expect(port.writes == [.pass, .save, .pass])
+        port.snapshot = delivered
 
         port.snapshot.opponent = opponent
         port.snapshot.localSeat = 0
@@ -139,6 +144,10 @@ struct TurnTests {
         try claimed.record.begin(at: result.start)
         try claimed.record.finish(result)
         try store.save(claimed)
+        arena.store = store
+        arena.turns = turns
+        arena.reloadRows()
+        try await render(HomeView().environment(arena), name: "Public submission pending")
         try await turns.refresh(quick.id)
         let synced = try await secondDevice.refresh(quick.id)
         #expect(synced?.phase == .waiting && synced?.local == result && synced?.rival == nil)
