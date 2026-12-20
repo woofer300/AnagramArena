@@ -54,6 +54,33 @@ func recordedMatch(mode: GameMode = .friend) throws -> SavedMatch {
 
 @MainActor
 struct ReplayTests {
+    @Test func timeoutMustSubmitPendingTilesAndShortEntriesOnlySubmitAtExpiry() throws {
+        var match = testMatch(.solo, config: GameConfig(seconds: 1))
+        let start = ContinuousClock.now
+        let session = PlaySession(board: testBoard, seconds: 1, at: start, homes: match.record.plan.homes)
+        session.send(.tap(.bank(0)), at: start)
+        session.send(.submit, at: start + .seconds(1))
+        let result = session.recording.result
+        try match.record.begin(at: result.start)
+        try match.record.finish(result)
+        match.detail.localTape = session.recording.data
+        #expect(try match.checkedArchive(playerID: challenger.id).detail.localTape != nil)
+
+        // A short submission at 0 ms followed by an empty timeout at 1000 ms.
+        let tile = UInt8(match.record.plan.homes[0])
+        match.detail.localTape = Data([1, 0, tile, 0, 19, 232, 7, 21])
+        let checked = try match.checkedArchive(playerID: challenger.id)
+        #expect(checked.detail.localTape == nil)
+        #expect(checked.record.local == result)
+
+        var missing = result
+        missing.invalid = 0
+        let tape = Data([1, 0, tile, 232, 7, 21])
+        #expect(throws: MatchError.self) {
+            try Recording.validatedSteps(tape, result: missing, plan: match.record.plan, board: testBoard)
+        }
+    }
+
     @Test func reconstructionAndSeeking() throws {
         let match = try recordedMatch()
         let playback = try Playback(match, board: testBoard)

@@ -131,11 +131,17 @@ nonisolated struct Recording: Sendable {
         guard steps.last == Step(ms: result.elapsedMS, move: last) else { throw MatchError.invalid }
         var round = Round(board: board, seconds: nil, homes: plan.homes)
         var taps = 0, repeated = 0, invalid = 0, accepted = 0
-        for step in steps {
+        for (index, step) in steps.enumerated() {
             switch step.move {
             case .select, .remove: taps += 1
             case .duplicate: repeated += 1
-            case .invalid: invalid += 1
+            case .invalid:
+                // Only expiry can submit one or two tiles, immediately before timeUp.
+                guard round.canSubmit || (last == .timeUp && index == steps.count - 2 && step.ms == result.elapsedMS)
+                else { throw MatchError.invalid }
+                invalid += 1
+            case .timeUp:
+                guard round.selection.isEmpty else { throw MatchError.invalid }
             case .accepted:
                 let word = String(round.selection.map { board.letters[$0] })
                 guard accepted < result.words.count, result.words[accepted].word == word,
