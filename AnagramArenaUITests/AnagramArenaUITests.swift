@@ -112,7 +112,7 @@ final class AnagramArenaUITests: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 4))
         app.activate()
         XCTAssertTrue(app.staticTexts["finalScore"].waitForExistence(timeout: 4))
-        XCTAssertTrue(app.staticTexts["7 letters \u{00b7} 60s \u{00b7} Exceptional+"].exists)
+        XCTAssertTrue(app.staticTexts["7 letters \u{00b7} 60s \u{00b7} Rich+"].exists)
         app.terminate()
         app.launchArguments = []
         app.launch()
@@ -123,7 +123,7 @@ final class AnagramArenaUITests: XCTestCase {
         launch(["-letters", "8", "-seconds", "0", "-minimum", "99"])
         let buttons = app.buttons
         XCTAssertTrue(buttons["size.7"].isSelected && buttons["time.practice"].isSelected)
-        XCTAssertEqual(app.staticTexts["threshold"].label, "Elite")
+        XCTAssertEqual(app.staticTexts["threshold"].label, "Exceptional+")
         buttons["start"].tap()
         buttons["finish"].tap()
         XCTAssertTrue(buttons["home"].waitForExistence(timeout: 4))
@@ -151,7 +151,7 @@ final class AnagramArenaUITests: XCTestCase {
     }
 
     func testPracticeAnswersAndReplay() {
-        launch(["-letters", "6", "-seconds", "0", "-minimum", "99"])
+        launch(["-letters", "6", "-seconds", "0", "-minimum", "1999"])
         let buttons = app.buttons
         snapshot("Six-letter setup")
         buttons["start"].tap()
@@ -286,7 +286,23 @@ final class AnagramArenaUITests: XCTestCase {
         buttons["time.90"].tap()
         XCTAssertEqual(preview.label, initial)
 
-        buttons["quality.99"].tap()
+        let slider = app.descendants(matching: .any)["qualitySlider"]
+        func point(_ fraction: CGFloat) -> XCUICoordinate {
+            slider.coordinate(withNormalizedOffset: CGVector(dx: fraction, dy: 0.5))
+        }
+        for (position, value) in [(0.03, "Any, Top 100%"), (0.25, "Standard+, Top 10%"),
+                                  (0.5, "Rich+, Top 3%"), (0.75, "Exceptional+, Top 1%")] {
+            point(position).tap()
+            XCTAssertEqual(slider.value as? String, value)
+            XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        }
+        let sameStop = preview.label
+        point(0.71).tap()
+        XCTAssertEqual(preview.label, sameStop)
+        point(0.73).press(forDuration: 0.1, thenDragTo: point(0.04))
+        XCTAssertEqual(slider.value as? String, "Any, Top 100%")
+        point(0.04).press(forDuration: 0.1, thenDragTo: point(0.96))
+        XCTAssertEqual(slider.value as? String, "Elite, Top 0.1%")
         XCTAssertFalse(buttons["size.8"].exists)
         for size in [7, 6] {
             buttons["size.\(size)"].tap()
@@ -302,11 +318,12 @@ final class AnagramArenaUITests: XCTestCase {
         XCTAssertNotEqual(haptics.value as? String, originalHaptics)
         sound.tap()
         haptics.tap()
-        buttons["quality.0"].tap()
+        point(0.04).tap()
         buttons["size.7"].tap()
         buttons["time.60"].tap()
         XCTAssertEqual(app.staticTexts["threshold"].label, "Any")
-        buttons["quality.97"].tap()
+        point(0.5).tap()
+        XCTAssertEqual(slider.value as? String, "Rich+, Top 3%")
         XCTAssertTrue(preview.waitForExistence(timeout: 4))
         snapshot("Default setup")
         XCTAssertFalse(buttons["How to play"].exists)

@@ -68,7 +68,7 @@ final class MatchStore {
     private var rivalries: [String: ReadSnapshot<CareerData>] = [:]
     private var performance = ReadSnapshot<PerformanceReport>()
     private var performanceFilter = MatchFilter()
-    typealias FilterOptions = (players: [String: String], durations: Set<Int>)
+    typealias FilterOptions = (players: [String: String], durations: Set<Int>, hasLegacyQuality: Bool)
     private(set) var options = ReadSnapshot<FilterOptions>()
     let history = HistoryPages()
     let sharedHistory = HistoryPages()
@@ -237,16 +237,17 @@ final class MatchStore {
     }
 
     @concurrent
-    nonisolated static func filterOptions(container: ModelContainer, scope: String) async throws
-        -> (players: [String: String], durations: Set<Int>) {
+    nonisolated static func filterOptions(container: ModelContainer, scope: String) async throws -> FilterOptions {
         var players: [String: String] = [:]
         var durations = Set<Int>()
+        var hasLegacyQuality = false
         try enumerate(container, scope: scope) { match in
             guard match.canReview else { return }
             durations.insert(match.plan.config.seconds)
+            if match.plan.config.minimum.isLegacy { hasLegacyQuality = true }
             if let opponent = match.opponent { players[opponent.id] = opponent.name }
         }
-        return (players, durations)
+        return (players, durations, hasLegacyQuality)
     }
 
     private func commit(changing record: MatchRecord? = nil) throws {

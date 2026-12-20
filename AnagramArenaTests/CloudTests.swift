@@ -77,6 +77,20 @@ private struct Device {
 
 @MainActor
 struct CloudTests {
+    @Test func preferencesMigrateWithoutChangingHistory() throws {
+        let owner = CloudOwner(account: "test", player: challenger.id)
+        let defaults = try #require(UserDefaults(suiteName: "ArenaTests.\(UUID().uuidString)"))
+        #expect(Preferences(defaults: defaults).solo == .standard)
+        for (old, new) in zip(Quality.legacy, [Quality.sparse, .standard, .standard, .rich, .exceptional]) {
+            let original = PreferenceState(solo: GameConfig(size: 6, seconds: 90, minimum: old))
+            let expected = GameConfig(size: 6, seconds: 90, minimum: new)
+            defaults.set(try PropertyListEncoder().encode(original), forKey: "preferences.test")
+            #expect(Preferences(defaults: defaults, scope: "test").solo == expected)
+            let checked = try CloudItem.settings(original).checked(owner: owner)
+            #expect(checked == .settings(PreferenceState(solo: expected)))
+        }
+    }
+
     @Test func legacySettingsKeepTimeAndQuality() throws {
         let owner = CloudOwner(account: "test", player: challenger.id)
         var state = PreferenceState(sound: false, solo: GameConfig(size: 8, seconds: 44, minimum: .elite))

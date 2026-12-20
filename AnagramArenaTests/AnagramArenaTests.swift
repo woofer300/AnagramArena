@@ -55,12 +55,15 @@ struct BoardTests {
             let hasFullWord = board.solutions.contains { $0.count == size }
             #expect(hasFullWord)
         }
-        for preset in Quality.allCases {
+        let expectedCounts = size == 6 ? [17_058, 1_711, 516, 173, 18] : [27_555, 2_757, 827, 277, 28]
+        #expect(Quality.presets.map { index.eligible($0).count } == expectedCounts)
+        #expect(index.eligible(.rich) == index.eligible(.oldExceptional))
+        for preset in Quality.presets + Quality.legacy {
             let range = index.eligible(preset)
             let first = entries[range.lowerBound]
-            #expect(index.percentile(of: first.score) >= Double(preset.rawValue) / 100)
+            #expect(index.percentile(of: first.score) >= preset.threshold)
             if range.lowerBound > 0 {
-                #expect(index.percentile(of: entries[range.lowerBound - 1].score) < Double(preset.rawValue) / 100)
+                #expect(index.percentile(of: entries[range.lowerBound - 1].score) < preset.threshold)
             }
             #expect(index.pick(preset).score >= first.score)
         }

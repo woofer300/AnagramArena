@@ -209,9 +209,9 @@ struct ResultsView: View {
                         .background { KeyFace(tone: .ivory, radius: 10, depth: 3) }
                 }
             }
-            Text("\(plan.config.size) letters \u{00b7} \(plan.config.duration) \u{00b7} \(plan.config.minimum.preset)")
+            Text("\(plan.config.size) letters \u{00b7} \(plan.config.duration) \u{00b7} \(plan.config.minimum.presetLabel)")
                 .font(.arenaBold(16))
-            Text("\(plan.quality.title) board \u{00b7} \(record.date.formatted(date: .abbreviated, time: .shortened))")
+            Text("\(plan.quality.gradeLabel) board \u{00b7} \(record.date.formatted(date: .abbreviated, time: .shortened))")
                 .font(.arena(14)).foregroundStyle(Ink.secondary)
         }
     }

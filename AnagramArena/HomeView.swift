@@ -185,7 +185,7 @@ struct MatchRow: View {
 
     private var modeLabel: String {
         switch record.plan.mode {
-        case .solo: record.plan.quality.title
+        case .solo: record.plan.quality.gradeLabel
         case .quick: "Public"
         case .friend: "Friend"
         case .live: "Live"
@@ -257,7 +257,7 @@ struct SettingsView: View {
                 Divider()
                 Button("Restore default solo settings") { preferences.solo = .standard }
                     .foregroundStyle(Ink.mint).disabled(preferences.solo == .standard)
-                Text("7 letters \u{00b7} 60 seconds \u{00b7} Exceptional+").font(.arena(15)).foregroundStyle(Ink.secondary)
+                Text(GameConfig.standard.summary).font(.arena(15)).foregroundStyle(Ink.secondary)
                 Divider()
                 let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
                 Text("Anagram Arena \(version)").foregroundStyle(Ink.secondary).font(.arena(15))

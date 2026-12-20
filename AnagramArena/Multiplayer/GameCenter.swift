@@ -245,7 +245,9 @@ final class GameKitTurns: TurnTransport {
         let request = GKMatchRequest()
         request.minPlayers = 2
         request.maxPlayers = 2
-        request.playerGroup = friend == nil ? 1 : 2
+        // Group 1 clients cannot decode the new quality IDs. Existing turns
+        // are still fetched by match ID, independent of matchmaking groups.
+        request.playerGroup = friend == nil ? 4 : 2
         if let friend {
             guard let player = center.players[friend.id] else { throw MatchError.unavailable }
             request.recipients = [player]

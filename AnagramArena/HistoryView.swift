@@ -123,7 +123,7 @@ struct FilterChoice<T: Hashable>: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Text(value.map(label) ?? "All").lineLimit(1)
+                    Text(value.map(label) ?? "All").lineLimit(1).minimumScaleFactor(0.75)
                     Image(systemName: "chevron.up.chevron.down").font(.system(size: 13, weight: .bold))
                 }
                 .font(.arenaBold(16)).foregroundStyle(value == nil ? Ink.secondary : Ink.lime)
@@ -148,6 +148,7 @@ struct FilterSheet: View {
         let options = arena.store?.options
         let players = options?.value?.players ?? [:]
         let durations = (options?.value?.durations ?? []).union([0, 30, 60, 90, 120]).sorted()
+        let qualities = Quality.presets + (options?.value?.hasLegacyQuality == true ? Quality.legacy : [])
         VStack(spacing: 14) {
             HStack {
                 Text("Filters").font(.arenaBold(26))
@@ -166,7 +167,7 @@ struct FilterSheet: View {
                     if performance {
                         FilterChoice(title: "Players", choices: MatchFilter.Kind.allCases, value: $filter.kind) { $0.rawValue }
                         FilterChoice(title: "Play style", choices: MatchFilter.Delivery.allCases, value: $filter.delivery) { $0.rawValue }
-                        FilterChoice(title: "Selected minimum", choices: Quality.allCases, value: $filter.minimum) { $0.preset }
+                        FilterChoice(title: "Selected minimum", choices: qualities, value: $filter.minimum) { $0.presetLabel }
                     } else {
                         HStack {
                             Image(systemName: "magnifyingglass")
@@ -188,7 +189,7 @@ struct FilterSheet: View {
                     ArenaRule()
                     FilterChoice(title: "Board size", choices: Array(GameConfig.sizes), value: $filter.size) { "\($0) letters" }
                     FilterChoice(title: "Duration", choices: durations, value: $filter.seconds) { $0 == 0 ? "Untimed" : "\($0)s" }
-                    FilterChoice(title: "Actual quality", choices: Quality.allCases, value: $filter.quality) { $0.title }
+                    FilterChoice(title: "Actual quality", choices: qualities, value: $filter.quality) { $0.gradeLabel }
                     if performance {
                         ArenaRule()
                         filterToggle("Date range", isOn: $customDates)

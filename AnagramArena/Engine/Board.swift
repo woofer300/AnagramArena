@@ -76,7 +76,7 @@ nonisolated struct BoardIndex: Sendable {
     }
 
     func eligible(_ preset: Quality) -> Range<Int> {
-        let rank = ((entries.count - 1) * preset.rawValue + 99) / 100
+        let rank = ((entries.count - 1) * preset.perMille + 999) / 1000
         return eligibleRange(minimum: entries[rank].score)
     }
 

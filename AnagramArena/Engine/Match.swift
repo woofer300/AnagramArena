@@ -16,27 +16,59 @@ nonisolated enum GameMode: String, CaseIterable, Codable, Sendable {
     var isAsync: Bool { self == .friend || self == .quick }
 }
 
-nonisolated enum Quality: Int, CaseIterable, Codable, Sendable {
-    case sparse = 0, standard = 50, rich = 85, exceptional = 97, elite = 99
+nonisolated enum Quality: Int, Codable, Sendable {
+    // V1 encoded whole percentiles. Tag V2 per-mille values so even Any
+    // identifies the scale, and older clients cannot misread a new plan.
+    case oldSparse = 0, oldStandard = 50, oldRich = 85, oldExceptional = 97, oldElite = 99
+    case sparse = 1000, standard = 1900, rich = 1970, exceptional = 1990, elite = 1999
 
-    init(percentile: Double) {
-        self = Self.allCases.last { percentile >= Double($0.rawValue) / 100 } ?? .sparse
+    static let presets: [Self] = [.sparse, .standard, .rich, .exceptional, .elite]
+    static let legacy: [Self] = [.oldSparse, .oldStandard, .oldRich, .oldExceptional, .oldElite]
+
+    var isLegacy: Bool { rawValue < 1000 }
+    var perMille: Int { isLegacy ? rawValue * 10 : rawValue - 1000 }
+    var threshold: Double { Double(perMille) / 1000 }
+
+    func grade(at percentile: Double) -> Self {
+        let scale = isLegacy ? Self.legacy : Self.presets
+        return scale.last { percentile >= $0.threshold } ?? scale[0]
     }
 
-    var title: String { String(describing: self).capitalized }
-    var preset: String { self == .sparse ? "Any" : title + (self == .elite ? "" : "+") }
-    var range: String { "Top \(100 - rawValue)%" }
+    // Preferences, unlike match records, must land on a current slider stop.
+    var preference: Self {
+        Self.presets.first { $0.perMille >= perMille } ?? .elite
+    }
+
+    var title: String {
+        switch self {
+        case .sparse, .oldSparse: "Sparse"
+        case .standard, .oldStandard: "Standard"
+        case .rich, .oldRich: "Rich"
+        case .exceptional, .oldExceptional: "Exceptional"
+        case .elite, .oldElite: "Elite"
+        }
+    }
+
+    var preset: String {
+        if perMille == 0 { return "Any" }
+        return self == .elite || self == .oldElite ? title : title + "+"
+    }
+
+    var range: String { self == .elite ? "Top 0.1%" : "Top \((1000 - perMille) / 10)%" }
+    var presetLabel: String { isLegacy ? "\(preset) (\(range))" : preset }
+    var gradeLabel: String { isLegacy ? "\(title) (legacy)" : title }
 }
 
 nonisolated struct GameConfig: Equatable, Codable, Sendable {
     var size = 7
     var seconds = 60
-    var minimum = Quality.exceptional
+    var minimum = Quality.rich
 
     static let standard = GameConfig()
     static let sizes = 6...7
     var duration: String { seconds == 0 ? "Untimed" : "\(seconds)s" }
     var timeLimit: Int? { seconds > 0 ? seconds : nil }
+    var summary: String { "\(size) letters \u{00b7} \(seconds) seconds \u{00b7} \(minimum.preset) (\(minimum.range))" }
 
     func valid(for mode: GameMode) -> Bool {
         Self.sizes.contains(size) && validForArchive(mode)
@@ -44,7 +76,8 @@ nonisolated struct GameConfig: Equatable, Codable, Sendable {
 
     fileprivate func validForArchive(_ mode: GameMode) -> Bool {
         (6...8).contains(size) && (seconds > 0 || (mode == .solo && seconds == 0))
-            && seconds <= Int.max / 1_000 && (mode != .quick || self == .standard)
+            && seconds <= Int.max / 1_000
+            && (mode != .quick || self == .standard || self == GameConfig(minimum: .oldExceptional))
     }
 }
 
@@ -90,7 +123,7 @@ nonisolated struct MatchPlan: Codable, Equatable, Identifiable, Sendable {
     var versions = Versions.current
 
     var gameCenterID: String? { mode.isAsync ? id : nil }
-    var quality: Quality { Quality(percentile: percentile) }
+    var quality: Quality { config.minimum.grade(at: percentile) }
     var total: Int { possible.reduce(0, +) }
     var preview: String { "\u{2248}\((maximum + 500) / 1_000)k max" }
 
@@ -116,7 +149,7 @@ nonisolated struct MatchPlan: Codable, Equatable, Identifiable, Sendable {
               (Date.distantPast...Date.distantFuture).contains(created),
               key.utf8.count == config.size, key.utf8.allSatisfy({ (65...90).contains($0) }),
               homes.sorted() == Array(0..<config.size), (0...1).contains(percentile),
-              quality.rawValue >= config.minimum.rawValue,
+              percentile >= config.minimum.threshold,
               (1...10_000_000).contains(maximum), points.count == 9, possible.count == 9,
               points.allSatisfy({ (0...100_000).contains($0) }),
               possible.allSatisfy({ (0...100_000).contains($0) }), possible[config.size] > 0

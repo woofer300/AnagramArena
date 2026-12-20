@@ -241,7 +241,7 @@ private struct TutorialCompletion: View {
             Text("Finding every word earns the maximum score. Quality ranks boards by that score, not by difficulty.")
                 .font(.arena(16)).foregroundStyle(Ink.secondary)
             VStack(spacing: 0) {
-                ForEach(Quality.allCases, id: \.self) { quality in
+                ForEach(Quality.presets, id: \.self) { quality in
                     let standard = quality == config.minimum
                     HStack {
                         Text(quality.preset).font(.arenaBold(17))

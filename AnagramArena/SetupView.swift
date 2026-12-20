@@ -60,7 +60,7 @@ struct SetupView: View {
                 VStack(spacing: compact ? 12 : 20) {
                     letterOptions(height: compact ? 49 : 55)
                     timeOptions(height: compact ? 49 : 55)
-                    qualityOptions(height: compact ? 46 : 52)
+                    QualitySlider(selection: $config.minimum)
                 }
                 Spacer(minLength: 14)
                 startArea(compact: compact)
@@ -153,31 +153,6 @@ struct SetupView: View {
             .accessibilityAddTraits(active ? .isSelected : [])
     }
 
-    private func qualityOptions(height: CGFloat) -> some View {
-        VStack(spacing: 10) {
-            HStack {
-                Text("Board quality").font(.arenaBold(17))
-                Spacer()
-                Text(config.minimum.preset)
-                    .font(.arenaBold(17))
-                    .foregroundStyle(Ink.lime)
-                    .accessibilityIdentifier("threshold")
-            }
-            HStack(spacing: 6) {
-                ForEach(Quality.allCases, id: \.self) { quality in
-                    option(active: config.minimum == quality, height: height) {
-                        config.minimum = quality
-                    } label: {
-                        Text(quality == .sparse ? "Any" : quality.range)
-                            .font(.arenaBold(15)).padding(.horizontal, 3)
-                    }
-                    .accessibilityLabel("\(quality.preset), \(quality.range)")
-                    .accessibilityIdentifier("quality.\(quality.rawValue)")
-                }
-            }
-        }
-    }
-
     private func startArea(compact: Bool) -> some View {
         VStack(spacing: compact ? 10 : 15) {
             HStack(spacing: 8) {
@@ -226,6 +201,82 @@ struct SetupView: View {
         } catch {
             if !Task.isCancelled { failed = true }
         }
+    }
+}
+
+private struct QualitySlider: View {
+    @Binding var selection: Quality
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let stops = Quality.presets
+    private let radius: CGFloat = 16
+    private var index: Int { stops.firstIndex(of: selection) ?? 0 }
+
+    var body: some View {
+        VStack(spacing: 7) {
+            HStack(spacing: 8) {
+                Text("Board quality")
+                Spacer(minLength: 0)
+                Text(selection.preset)
+                    .foregroundStyle(Ink.lime)
+                    .accessibilityIdentifier("threshold")
+                Text(selection.range)
+                    .font(.numerals(15))
+                    .foregroundStyle(Ink.secondary)
+            }
+            .font(.arenaBold(17))
+            .lineLimit(1).minimumScaleFactor(0.8)
+            GeometryReader { proxy in
+                let pitch = max(1, proxy.size.width - 2 * radius) / CGFloat(stops.count - 1)
+                let offset = CGFloat(index) * pitch
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Ink.edge).frame(height: 6)
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(Ink.lime).frame(width: offset)
+                        }
+                        .padding(.horizontal, radius)
+                    ForEach(stops.indices, id: \.self) { i in
+                        Circle().fill(i <= index ? Ink.lime : Ink.secondary)
+                            .frame(width: 11, height: 11)
+                            .overlay { Circle().fill(Ink.deep).frame(width: 5, height: 5) }
+                            .offset(x: radius - 5.5 + CGFloat(i) * pitch)
+                    }
+                    KeyFace(tone: .ivory, radius: radius, depth: 3)
+                        .frame(width: radius * 2, height: radius * 2)
+                        .overlay {
+                            HStack(spacing: 3) {
+                                ForEach(0..<3) { _ in
+                                    Capsule().fill(Ink.surface).frame(width: 2, height: 12)
+                                }
+                            }
+                            .padding(.bottom, 3)
+                        }
+                        .offset(x: offset)
+                }
+                .frame(maxHeight: .infinity)
+                .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: index)
+                .contentShape(.rect)
+                .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                    select(Int(((drag.location.x - radius) / pitch).rounded()))
+                })
+            }
+            .frame(height: 48)
+            .accessibilityElement(children: .ignore)
+            .accessibilityIdentifier("qualitySlider")
+            .accessibilityLabel("Board quality")
+            .accessibilityValue("\(selection.preset), \(selection.range)")
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: select(index + 1)
+                case .decrement: select(index - 1)
+                @unknown default: break
+                }
+            }
+        }
+    }
+
+    private func select(_ position: Int) {
+        let next = stops[min(max(0, position), stops.count - 1)]
+        if selection != next { selection = next }
     }
 }
 

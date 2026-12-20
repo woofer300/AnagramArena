@@ -91,9 +91,14 @@ without the welcome screen.
   Game Center accounts before opening an old notification: the other account's
   preview, answers and results must not appear.
 - [ ] **Public.** Cancel before joining. Then join with A, play and leave the
-  match waiting. Join with B later. Check 7 letters, 60 seconds, Exceptional+,
+  match waiting. Join with B later. Check 7 letters, 60 seconds, Rich+ (top 3%),
   no decline after commitment and no letters before Start. Game Center may
   pair a different tester; do not assume that these two requests will match.
+- [ ] **Quality upgrade.** Start public and friend turns on the previous build,
+  then update one device. Finish both without changing the original labels or
+  boards. Check that new public searches do not pair with the previous build.
+  For new friend invitations update both clients. Check slider haptics when
+  crossing stops, moving within one stop and with haptics disabled.
 - [ ] **Live.** Invite only B. Check that neither the notification nor one
   ready confirmation starts play. Confirm both ready on phones with different
   clock settings. Compare the three-second countdown, first frame, deadline,

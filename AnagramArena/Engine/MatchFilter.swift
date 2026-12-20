@@ -26,7 +26,8 @@ nonisolated struct MatchFilter: Equatable, Sendable {
     var minimum: Quality?
     var interval: DateInterval?
 
-    static let standard = MatchFilter(size: 7, seconds: 60, minimum: .exceptional)
+    static let standard = MatchFilter(size: GameConfig.standard.size, seconds: GameConfig.standard.seconds,
+                                      minimum: GameConfig.standard.minimum)
 
     func includes(_ record: MatchRecord) -> Bool {
         let plan = record.plan

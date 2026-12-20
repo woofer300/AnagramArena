@@ -36,13 +36,15 @@ private final class TestTurnPort: TurnTransport {
 
 @MainActor
 struct TurnTests {
-    @Test func setupTurnAcceptanceAndRecoveryAfterLostCallback() async throws {
+    @Test(arguments: [Quality.rich, .oldRich])
+    func setupTurnAcceptanceAndRecoveryAfterLostCallback(minimum: Quality) async throws {
         let container = try MatchStore.open(inMemory: true)
         let store = MatchStore(container: container, scope: "host")
         let port = TestTurnPort()
         let host = Turns(me: challenger, store: store, transport: port)
-        let (board, rank) = try await BoardLibrary.shared.prepare(.standard)
-        let initial = try await host.create(friend: opponent, config: .standard, board: board, percentile: rank)
+        let config = GameConfig(minimum: minimum)
+        let (board, rank) = try await BoardLibrary.shared.prepare(config)
+        let initial = try await host.create(friend: opponent, config: config, board: board, percentile: rank)
         #expect(port.writes == [.pass] && initial.phase == .waiting)
         #expect(!initial.canReview && initial.local == nil)
 
@@ -160,7 +162,8 @@ struct TurnTests {
         #expect(port.writes == [.save, .save, .pass])
     }
 
-    @Test func publicSeatsSurviveDifferentIdentifiersAndAnUnlistedOutbox() async throws {
+    @Test(arguments: [Quality.rich, .oldExceptional])
+    func publicSeatsSurviveDifferentIdentifiersAndAnUnlistedOutbox(minimum: Quality) async throws {
         let container = try MatchStore.open(inMemory: true)
         let a = MatchStore(container: container, scope: challenger.id)
         let b = MatchStore(container: container, scope: opponent.id)
@@ -169,7 +172,8 @@ struct TurnTests {
         let host = Turns(me: challenger, store: a, transport: port)
         let guest = Turns(me: opponent, store: b, transport: port)
         let (board, rank) = try await BoardLibrary.shared.prepare(.standard)
-        let initial = try await host.create(friend: nil, config: .standard, board: board, percentile: rank)
+        let initial = try await host.create(friend: nil, config: GameConfig(minimum: minimum), board: board, percentile: rank)
+        #expect(initial.plan.config.minimum == minimum)
         var (mine, _) = try await host.claim(initial.id)
         let duplicate = mine
         try mine.record.begin()

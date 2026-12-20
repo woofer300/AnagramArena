@@ -22,8 +22,9 @@ nonisolated struct PreferenceState: Codable, Equatable, Sendable {
     var hapticsChanged = Date.distantPast
     var soloChanged = Date.distantPast
 
-    mutating func migrateBoardSize() {
+    mutating func migrateSetup() {
         if solo.size == 8 { solo.size = GameConfig.standard.size }
+        solo.minimum = solo.minimum.preference
     }
 
     func merging(server: Self) -> Self {
@@ -145,7 +146,7 @@ nonisolated enum CloudItem: Codable, Equatable, Sendable {
         switch self {
         case .game(let saved): return .game(try saved.checkedArchive(playerID: owner.player))
         case .settings(var state):
-            state.migrateBoardSize()
+            state.migrateSetup()
             guard state.solo.valid(for: .solo) else { throw MatchError.invalid }
             return .settings(state)
         }

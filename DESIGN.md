@@ -14,7 +14,7 @@ colors, drawing a second kind of key or adding a separate animation system.
 
 | [Setup](docs/design/setup.png) | [Timed play](docs/design/play-timed.png) | [Results](docs/design/results.png) | [Answers](docs/design/answers.png) |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/design/setup.png" width="172" alt="Seven letters, 60 seconds and Exceptional+ selected"> | <img src="docs/design/play-timed.png" width="172" alt="Seven bank tiles and disabled Submit"> | <img src="docs/design/results.png" width="172" alt="Final score, progress bars, scored word and replay actions"> | <img src="docs/design/answers.png" width="172" alt="Missed filter selected with solutions grouped by length"> |
+| <img src="docs/design/setup.png" width="172" alt="Seven letters, 60 seconds and Rich+ selected"> | <img src="docs/design/play-timed.png" width="172" alt="Seven bank tiles and disabled Submit"> | <img src="docs/design/results.png" width="172" alt="Final score, progress bars, scored word and replay actions"> | <img src="docs/design/answers.png" width="172" alt="Missed filter selected with solutions grouped by length"> |
 
 - First launch: [Welcome](docs/design/welcome.png), [first word](docs/design/tutorial.png), [scoring jump](docs/design/tutorial-score.png), [returning a tile](docs/design/tutorial-edit.png) and [board quality and solo start](docs/design/tutorial-complete.png).
 - Setup: [Elite with sound and haptics off](docs/design/home-maximum.png), [Custom time](docs/design/custom-time.png).
@@ -84,7 +84,7 @@ not emoji or a second display font.
 - **KeyTone** pairs `.dark` with ivory text, `.ivory` and `.lime` with deep text, and `.disabled` with a gray face and gray text. An ivory setup choice means selected; in play, ivory means available and lime means selected.
 - **KeyStyle** defaults to a 64 pt high lime key, radius 19, depth 5, bold 23 label. A press moves the label and face down by 65% of the depth without moving adjacent controls. Setup choices use radius 14 and depth 3. Submit and tiles use `KeyFace` with stationary `TapTarget`s instead of a release-driven button press.
 - **IconKey** places an 18 pt semibold symbol in a 40 pt translucent deep circle with a fine white rim and a 44 pt square hit area. Off states change both symbol and color. Keep accessible names, On/Off values and selected traits on choices.
-- **Quality choices** use five equal setup keys. Keep the selected preset name in lime opposite Board quality. The keys show the eligible percentages, plus Any at the left.
+- **Board quality** pairs the lime preset name with the secondary top percentage opposite the heading. The five equally spaced slider stops are Any (Top 100%), Standard+ (Top 10%), Rich+ (Top 3%), Exceptional+ (Top 1%) and Elite (Top 0.1%). Rich+ is the center stop and default.
 
 ## Layout and spacing
 
@@ -101,7 +101,7 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 
 - Welcome pairs the wordmark and track lines with four real tile faces. Show CAST, CATS and ACTS once, fading only the changing letters. Keep them still with Reduce Motion. Use one lime Learn to play key and a mint Skip tutorial action.
 - Reuse Play's stationary controls and both tile rows. Pair the infinity symbol and Tutorial with Skip in the top bar. Four short strokes mark progress above a mint prompt. Leave `min(90, 0.065 * H)` between the prompt and Submit and let the tutorial score shrink on short screens. A mint outline follows the next suggested tile or control, with a small pointer below bank tiles. These are nonblocking hints, not hit targets.
-- Once the player has practiced all four skills, change Skip to Finish and leave the board playable. The completion screen pairs a short tutorial total with flat board-quality rows. Emphasize the standard preset in lime, preview the next board without revealing its letters and keep Start solo game and Home together.
+- Once the player has practiced all four skills, change Skip to Finish and leave the board playable. The completion screen pairs a short tutorial total with flat board-quality rows. Emphasize Rich+ and its Default label in the middle row, preview the next board without revealing its letters and keep Start solo game and Home together.
 - Settings > [How to Play](docs/design/how-to-play.png) reopens the interactive lesson directly.
 
 ### [Home](AnagramArena/HomeView.swift), [setup](AnagramArena/SetupView.swift) and sheets
@@ -111,6 +111,7 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 - Keep iCloud availability secondary in Settings: neutral status copy, one compact refresh key, a progress indicator only while syncing. Offline practice needs no dismissal or sign-in.
 - In setup, Back sits at top left; sound and haptics sit at top right. Center the wordmark at 60% / 48% of W with the mode just below. For friend matches give the nickname its own mint line below the mode.
 - Stack Letters, Time limit and Board quality with 20 / 12 pt gaps. Options are 55 / 49 high with a 9 pt gap between the equal-width 6 and 7 keys and 7 pt gaps for times. The solo infinity choice changes the title to Untimed practice. Custom changes from mint to lime and shows the selected seconds when active.
+- Give the slider a full-width 48 pt hit area. Inset the 6 pt track by 16 pt and mark each stop with an 11 pt ring. Fill through the selected stop in lime. Use a 32 pt ivory `KeyFace` thumb with three grip lines, so position is legible without color. Taps and drags snap at the midpoint between ticks. Animate only the track and thumb for 180 ms unless Reduce Motion is on. Announce the preset and range as one adjustable control.
 - Reserve a 23 pt line above the 68 / 60 pt Start key. Show a spinner and disable Start during preparation, then show a lime trophy and the rounded maximum, never the letters. A load error replaces Start with Try again.
 - Custom time uses a surface sheet with a 268 pt detent, drag handle, 24 pt side insets and 18 pt gaps. Focus the number pad in a deep, radius-14 field. Set time stays disabled until the entry is a positive whole number. The setup behind it stays still.
 
@@ -168,6 +169,10 @@ The [History](docs/design/history-filters.png) and [Performance](docs/design/per
 filter sheets keep the heading and Done key fixed. Use 44 pt minimum rows
 with 8 pt gaps. Put the 22 pt side insets inside the full-width scroll view
 so the edges of native switches remain visible.
+
+When older games are present, list their original presets separately with
+the original top percentage. Mark actual grades from that scale as legacy
+in filters, solo rows and Results. Never rename an archived preset.
 
 Group related measurements with flat rows, thin tracks and disclosure groups,
 not a card per value. The lifetime points figure uses the score motif. W/L/T indicators

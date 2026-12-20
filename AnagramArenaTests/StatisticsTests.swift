@@ -17,7 +17,7 @@ private func performance(_ n: Int, elapsed: Int = 60_000, forfeit: Bool = false,
 private func game(_ local: Performance, other: Performance? = nil, mode: GameMode = .friend,
                   opponentID: String = "p2", duration: Int = 60, day: Int = 0) throws -> MatchRecord {
     let solo = mode == .solo
-    let config = GameConfig(seconds: duration, minimum: mode == .quick ? .exceptional : .rich)
+    let config = GameConfig(seconds: duration, minimum: mode == .quick ? .rich : .standard)
     let plan = MatchPlan(mode: mode, config: config, board: testBoard, percentile: 0.98)
     var record = MatchRecord(plan: plan, me: challenger, opponent: solo ? nil : Player(id: opponentID, name: "Two"))
     try record.begin(at: local.start)
@@ -85,8 +85,8 @@ struct StatisticsTests {
         let threes = try #require(report.lengths.first)
         #expect(threes.found == 4 && threes.completion == 1 && threes.average == 2)
         #expect(threes.scoreShare == 400.0 / 3_800)
-        #expect(data.performance(filter: MatchFilter(quality: .exceptional, kind: .friends, delivery: .live)).count == 1)
-        #expect(data.performance(filter: MatchFilter(size: 7, seconds: 30, quality: .rich)).count == 0)
+        #expect(data.performance(filter: MatchFilter(quality: .rich, kind: .friends, delivery: .live)).count == 1)
+        #expect(data.performance(filter: MatchFilter(size: 7, seconds: 30, quality: .exceptional)).count == 0)
         #expect(data.performance(filter: .standard).count == 0)
         #expect(data.performance(filter: MatchFilter(kind: .solo)).highestScore == 3_600)
     }

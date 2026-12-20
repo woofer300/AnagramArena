@@ -57,12 +57,14 @@ final class Preferences {
             ?? PreferenceState()
         if scope == Player.guest.id {
             // Retain V1 defaults and the iOS launch argument overrides.
-            defaults.register(defaults: ["sound": true, "haptics": true, "letters": 7, "seconds": 60, "minimum": 97])
+            let standard = GameConfig.standard
+            defaults.register(defaults: ["sound": true, "haptics": true, "letters": standard.size,
+                                         "seconds": standard.seconds, "minimum": standard.minimum.rawValue])
             saved.sound = defaults.bool(forKey: "sound")
             saved.haptics = defaults.bool(forKey: "haptics")
             saved.solo = GameConfig(size: defaults.integer(forKey: "letters"),
                                     seconds: defaults.integer(forKey: "seconds"),
-                                    minimum: Quality(rawValue: defaults.integer(forKey: "minimum")) ?? .exceptional)
+                                    minimum: Quality(rawValue: defaults.integer(forKey: "minimum")) ?? standard.minimum)
             if defaults.data(forKey: key) == nil {
                 let legacy = Date(timeIntervalSince1970: 0)
                 if !saved.sound { saved.soundChanged = legacy }
@@ -70,7 +72,7 @@ final class Preferences {
                 if saved.solo != .standard { saved.soloChanged = legacy }
             }
         }
-        saved.migrateBoardSize()
+        saved.migrateSetup()
         if !saved.solo.valid(for: .solo) { saved.solo = .standard }
         state = saved
         needsUpload = defaults.data(forKey: key) == nil || defaults.bool(forKey: key + ".dirty")
