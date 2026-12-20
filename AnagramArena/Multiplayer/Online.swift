@@ -48,6 +48,7 @@ extension Arena {
             finding = false
             syncing = false
             networkNote = nil
+            matchNotes.removeAll()
             current = nil
             // Initial authentication can finish while the player is learning.
             switch screen {
@@ -108,19 +109,30 @@ extension Arena {
                 guard turns.active else { return }
                 let outbox = Set(pending)
                 ids = pending + listed.filter { !outbox.contains($0) }
+                if networkNote == nil {
+                    let known = outbox.union(listed)
+                    matchNotes = matchNotes.filter { known.contains($0.key) }
+                }
             }
             for key in ids {
                 guard turns.active, !Task.isCancelled else { return }
-                if try turns.store.summary(key)?.archived == true && !unfinished.contains(key) { continue }
+                if try turns.store.summary(key)?.archived == true && !unfinished.contains(key) {
+                    matchNotes[key] = nil
+                    continue
+                }
                 do {
-                    if let updated = try await turns.refresh(key), turns.active {
-                        try applyUpdate(updated)
-                    }
+                    let updated = try await turns.refresh(key)
+                    guard turns.active else { return }
+                    matchNotes[key] = nil
+                    if let updated { try applyUpdate(updated) }
                 } catch {
                     if turns.active {
-                        networkNote = error.localizedDescription
                         // Delivery can succeed even if finalization or cleanup fails.
-                        if let saved = try? turns.store.summary(key) { try applyUpdate(saved) }
+                        let saved = try? turns.store.summary(key)
+                        let cleanup = saved?.archived == true && saved?.finalizationPending != true
+                        let note = (error as? ChallengeError)?.errorDescription ?? (error as? MatchError)?.errorDescription
+                        matchNotes[key] = cleanup ? nil : (note ?? "Match sync paused. Tap to retry.")
+                        if let saved { try applyUpdate(saved) }
                     }
                 }
             }
@@ -139,7 +151,7 @@ extension Arena {
         if current?.record.id == record.id { current = try store?.load(record.id) }
         if case .results(let visible, let board) = screen, visible.record.id == record.id {
             if let match = try store?.load(record.id) { screen = .results(match, board) }
-        } else if case .turn(let id) = screen, id == record.id, record.canReview {
+        } else if case .turn(let id) = screen, id == record.id, record.canReview || record.archived {
             screen = .menu
             open(record)
         }
@@ -209,7 +221,10 @@ extension Arena {
                 reloadRows()
                 if case .menu = screen, tab == .home { open(record) }
             } catch {
-                if turns.active { report(error) }
+                if turns.active {
+                    reloadRows()
+                    report(error)
+                }
             }
         }
     }

@@ -159,6 +159,9 @@ struct SetupView: View {
                 if let board {
                     Image(systemName: "trophy.fill").foregroundStyle(Ink.lime)
                     Text(board.preview).accessibilityIdentifier("boardPreview")
+                    if setup.mode == .friend {
+                        Text("\u{00b7}  iCloud required").font(.arena(15))
+                    }
                 } else if failed {
                     Text("Could not load the board")
                 } else {

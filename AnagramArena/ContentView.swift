@@ -78,7 +78,8 @@ struct ContentView: View {
             while !Task.isCancelled {
                 arena.cloud.request(arena)
                 do { try await Task.sleep(for: .seconds(120)) } catch { return }
-                if arena.activeMatches.contains(where: \.needsTurnRefresh) || (try? arena.store?.challengeWork().isEmpty) == false {
+                if !arena.matchNotes.isEmpty || arena.activeMatches.contains(where: \.needsTurnRefresh)
+                    || (try? arena.store?.challengeWork().isEmpty) == false {
                     await arena.sync()
                 }
             }

@@ -134,6 +134,7 @@ final class Arena {
     var finding = false
     var syncing = false
     var networkNote: String?
+    var matchNotes: [String: String] = [:]
     var pendingRoute: (owner: String, id: String)?
     var foreground = false
     var badge: Int { activeMatches.count { $0.phase == .ready || $0.phase == .invited } }

@@ -168,7 +168,8 @@ extension Turns {
             return try await declinedChallenge(game, ticket: ticket, native: snapshot.declined)
         }
         if snapshot.invited {
-            game.record.phase = .invited
+            // Acceptance is irreversible even if an old invitation arrives late.
+            guard game.record.phase == .invited else { return game.record }
             return try persistChallenge(game).record
         }
 

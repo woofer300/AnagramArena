@@ -38,6 +38,13 @@ struct ResultsView: View {
                     VStack(spacing: compact ? 14 : 18) {
                         if let rival, let opponent = record.opponent {
                             comparisons(rival: rival, opponent: opponent, width: width)
+                            if record.finalizationPending == true {
+                                HStack {
+                                    Text("Both rounds saved. Game Center update pending.")
+                                        .font(.arena(14)).foregroundStyle(Ink.secondary)
+                                    refreshResult
+                                }
+                            }
                         } else {
                             finalScore(compact: compact, width: width)
                             stats
@@ -86,6 +93,13 @@ struct ResultsView: View {
             .frame(maxWidth: .infinity)
         }
         .disabled(gettingBoard)
+        .onChange(of: arena.store?.revision, initial: true) {
+            // Show a delivery receipt without waiting for a separate Game Center update.
+            if record.challenge != nil, let latest = try? arena.store?.summary(record.id),
+               latest.canReview, latest != record {
+                try? arena.applyUpdate(latest)
+            }
+        }
         .sheet(isPresented: $showAnswers) { AnswersView(result: result, rival: rival?.found) }
         .fullScreenCover(isPresented: $showReplay) { ReplayView(match: match, board: result.board) }
         .task(id: gettingBoard) {
@@ -120,18 +134,26 @@ struct ResultsView: View {
         HStack {
             Avatar(player: record.opponent, size: 36)
             VStack(alignment: .leading, spacing: 2) {
-                Text(record.opponent?.name ?? "Finding an opponent").font(.arenaBold(16))
+                Text(record.opponent?.name ?? (record.challenge == nil ? "Finding an opponent" : "Your friend"))
+                    .font(.arenaBold(16)).lineLimit(1).minimumScaleFactor(0.75)
                 Text(waitingText).font(.arena(14)).foregroundStyle(Ink.secondary)
             }
             Spacer()
-            if plan.mode.isAsync && !record.archived && arena.turns != nil {
-                IconKey(symbol: "arrow.clockwise", label: "Refresh result") { arena.submit(record.id) }
-            }
+            if plan.mode.isAsync && !record.archived { refreshResult }
+        }
+    }
+
+    @ViewBuilder private var refreshResult: some View {
+        if arena.turns != nil {
+            IconKey(symbol: "arrow.clockwise", label: "Refresh result") { arena.submit(record.id) }
         }
     }
 
     private var waitingText: String {
         switch record.phase {
+        case .declined: "Challenge declined. Your round is saved."
+        case .waiting where record.challenge != nil: "Result sent. Waiting for their round."
+        case .submitting where record.challenge != nil: "Saved on this device. Delivery pending."
         case .interrupted: "Result unconfirmed. Your round is saved."
         case .submitting: plan.mode == .live ? "Exchanging results" : "Result saved. Waiting to send."
         default: "Waiting for their round"
@@ -289,7 +311,7 @@ struct ResultsView: View {
         let hasRival = compatible && rival != nil && match.detail.rivalTape != nil
         return VStack(spacing: 6) {
             HStack(spacing: 10) {
-                if playable && (plan.mode == .solo || (record.archived && arena.center.available)) {
+                if playable && (plan.mode == .solo || (record.archived && record.phase != .declined && arena.center.available)) {
                     Button { gettingBoard = true } label: {
                         if gettingBoard {
                             ProgressView().tint(Ink.deep)

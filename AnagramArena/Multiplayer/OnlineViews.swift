@@ -228,12 +228,12 @@ extension MatchRecord {
     var status: String {
         switch phase {
         case .sending: "Sending"
-        case .ready: "Your turn"
+        case .ready: plan.mode == .friend ? "Ready" : "Your turn"
         case .claimedElsewhere: "In progress"
         case .invited: "Invitation"
         case .playing: "Playing"
-        case .submitting: "Sending result"
-        case .waiting: opponent == nil ? "Matching" : "Waiting"
+        case .submitting: challenge == nil ? "Sending result" : "Saved here"
+        case .waiting: challenge != nil ? "Sent" : opponent == nil ? "Matching" : "Waiting"
         case .completed: outcome?.rawValue ?? (hasForfeit ? "Forfeit" : "Finished")
         case .interrupted: "Unconfirmed"
         case .declining: "Declining"
@@ -269,14 +269,21 @@ struct TurnView: View {
                 let plan = record.plan
                 ArenaCaption(text: plan.mode.title)
                 Avatar(player: record.opponent, size: 86)
-                Text(record.opponent?.name ?? "Online opponent").font(.arenaBold(28)).minimumScaleFactor(0.75)
+                Text(record.opponent?.name ?? (record.challenge == nil ? "Online opponent" : "Your friend"))
+                    .font(.arenaBold(28)).minimumScaleFactor(0.75)
                 Text("\(plan.config.size) letters  \u{00b7}  \(plan.config.duration)  \u{00b7}  \(plan.preview)")
                     .font(.arenaBold(19)).foregroundStyle(Ink.lime)
                 Text("\(plan.config.minimum.preset)  \u{00b7}  \(plan.created.formatted(date: .abbreviated, time: .standard))")
                     .font(.arena(15)).foregroundStyle(Ink.secondary)
                     .lineLimit(1).minimumScaleFactor(0.8)
-                Text(message(record)).font(.arena(17))
-                if let note = arena.networkNote {
+                VStack(spacing: 6) {
+                    Text(message(record)).font(.arena(17))
+                    if record.challenge != nil && (record.phase == .ready || record.phase == .invited) {
+                        Text("One attempt. Leaving the app during play forfeits your round.")
+                            .font(.arena(16)).foregroundStyle(Ink.secondary)
+                    }
+                }
+                if let note = arena.matchNotes[id] ?? arena.networkNote {
                     Text(note).font(.arena(14)).foregroundStyle(Ink.coral)
                 }
                 if arena.turns == nil {
@@ -297,6 +304,19 @@ struct TurnView: View {
 
     private func message(_ record: MatchRecord) -> String {
         if record.phase == .sending { return "The challenge is saved. Reconnect to finish sending it." }
+        if record.phase == .declining { return "Decline saved. Reconnect to finish sending it." }
+        if record.challenge != nil {
+            switch record.phase {
+            case .invited: return "Accept now and play when you\u{2019}re ready. Both players need iCloud."
+            case .ready:
+                return record.hostID == record.me.id
+                    ? "Invitation sent. You can play now."
+                    : "Start any time. You each have your own timer."
+            case .claimedElsewhere:
+                return "Your round is reserved on another device. Open Anagram Arena there to finish or send it."
+            default: return record.status
+            }
+        }
         if record.phase == .claimedElsewhere {
             return "This turn is reserved on another device. Open Anagram Arena there to finish or send your round."
         }
@@ -334,9 +354,15 @@ struct TurnView: View {
             do {
                 try await turns.respond(id, accept: accept)
                 guard turns.active, arena.turns === turns else { return }
+                arena.matchNotes[id] = nil
                 arena.reloadRows()
                 if !accept, case .turn(let visible) = arena.screen, visible == id { arena.home() }
-            } catch { if turns.active { arena.report(error) } }
+            } catch {
+                guard turns.active else { return }
+                await arena.sync(id)
+                guard turns.active, let record = try? turns.store.summary(id) else { return }
+                if record.phase != (accept ? .ready : .declined) { arena.report(error) }
+            }
         }
     }
 }

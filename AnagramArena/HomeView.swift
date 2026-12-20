@@ -83,17 +83,19 @@ struct HomeView: View {
                         .accessibilityIdentifier("solo")
                     }
                     if arena.finding { ProgressView("Connecting to Game Center") }
-                    if let note = arena.networkNote {
+                    if let note = arena.networkNote ?? arena.matchNotes.values.first {
                         Button { Task { await arena.sync() } } label: {
-                            Label("Sync paused. Tap to retry.", systemImage: "arrow.clockwise")
+                            Label(arena.networkNote == nil ? note : "Sync paused. Tap to retry.", systemImage: "arrow.clockwise")
                                 .font(.arena(15)).foregroundStyle(Ink.secondary)
                         }
-                        .accessibilityHint(note)
+                        .accessibilityHint("Retry sync")
                     }
-                    active("Your Turn", phases: [.ready])
-                    active("Pending Challenges", phases: [.invited, .sending])
-                    active("Waiting for Opponent", phases: [.waiting, .submitting])
-                    active("On Another Device", phases: [.claimedElsewhere])
+                    active("Ready to Play") { $0.phase == .ready && $0.plan.mode == .friend }
+                    active("Your Turn") { $0.phase == .ready && $0.plan.mode == .quick }
+                    active("Invitations") { [.invited, .sending, .declining].contains($0.phase) }
+                    active("Pending Submissions") { $0.phase == .submitting && $0.plan.mode == .friend }
+                    active("Waiting for Opponent") { $0.phase == .waiting || ($0.phase == .submitting && $0.plan.mode == .quick) }
+                    active("On Another Device") { $0.phase == .claimedElsewhere }
                     if let store = arena.store, store.activeRows.needsRetry || store.recentRows.needsRetry {
                         Button("Retry loading games") { arena.reloadRows() }.font(.arena(15))
                     }
@@ -129,8 +131,8 @@ struct HomeView: View {
         .sheet(isPresented: $settings) { SettingsView() }
     }
 
-    @ViewBuilder private func active(_ title: String, phases: [MatchPhase]) -> some View {
-        let records = arena.activeMatches.filter { phases.contains($0.phase) }
+    @ViewBuilder private func active(_ title: String, including: (MatchRecord) -> Bool) -> some View {
+        let records = arena.activeMatches.filter(including)
         if !records.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.arenaBold(22))

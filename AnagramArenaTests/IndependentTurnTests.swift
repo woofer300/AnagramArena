@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import AnagramArena
 
@@ -16,6 +17,7 @@ private final class FriendPort: TurnTransport {
     var offline = false
     var listed = true
     var loseReply: TurnWrite?
+    var failBeforeWrite: TurnWrite?
 
     init(_ service: Service, host: Bool) {
         self.service = service
@@ -53,6 +55,10 @@ private final class FriendPort: TurnTransport {
         let now = try await fetch(id)
         guard var match = service.matches[id], now.mine, !now.ended,
               !now.invited || action == .decline, data.count <= now.limit else { throw MatchError.invalid }
+        if failBeforeWrite == action {
+            failBeforeWrite = nil
+            throw URLError(.notConnectedToInternet)
+        }
         switch action {
         case .pass:
             guard host, match.data == nil else { throw MatchError.invalid }
@@ -216,6 +222,40 @@ struct IndependentTurnTests {
         #expect(resolved?.outcome == .loss)
         #expect(pair.a.writes == [.pass, .end(.win)] && pair.b.writes == [.passResult])
         #expect(pair.alice.database.records.isEmpty)
+    }
+
+    @Test func lostHostReceiptAndFailedGameCenterEndDoNotRequireAnotherSubmission() async throws {
+        let pair = try ChallengePair()
+        let id = try await pair.send()
+        let session = try await pair.start(pair.host, id)
+        let outbox = try pair.finish(pair.host, id, session)
+        pair.alice.loseReply = true
+        await #expect(throws: URLError.self) { try await pair.host.refresh(id) }
+        #expect(try pair.host.store.load(id) == outbox)
+        pair.a.offline = true
+        pair.alice.offline = true
+
+        try await pair.accept(id)
+        let other = try await pair.start(pair.guest, id)
+        try pair.finish(pair.guest, id, other)
+        pair.b.failBeforeWrite = .end(.loss)
+        await #expect(throws: URLError.self) { try await pair.guest.refresh(id) }
+        let store = MatchStore(container: pair.guest.store.container, scope: opponent.id)
+        let received = try #require(try store.load(id))
+        #expect(received.record.outcome == .loss && received.record.finalizationPending == true)
+        #expect(received.detail.rivalTape == outbox.detail.localTape && pair.b.writes == [.save])
+        #expect(try store.challengeWork() == [id])
+        let resumed = Turns(me: opponent, store: store, transport: pair.b, challenges: pair.bob)
+        try await resumed.refresh(id)
+        #expect(pair.b.writes == [.save, .end(.loss)] && pair.alice.database.records.count == 1)
+        #expect(try store.challengeWork().isEmpty)
+        pair.a.offline = false
+        pair.alice.offline = false
+        try await pair.host.refresh(id)
+        let recovered = try #require(try pair.host.store.load(id))
+        #expect(recovered.record.outcome == .win && recovered.detail.localTape == outbox.detail.localTape)
+        #expect(pair.alice.database.saves == 4 && pair.alice.database.records.isEmpty)
+        #expect(try await store.career().competition().record.losses == 1)
     }
 
     @Test func overlappingRoundsCanResolveBeforeOfficialCompletion() async throws {
@@ -397,11 +437,16 @@ struct IndependentTurnTests {
         #expect(try other.store.recent().isEmpty)
     }
 
-    @Test func staleGameCenterDataCannotResendADeliveredRound() async throws {
+    @Test func staleGameCenterDataCannotReopenAnInviteOrResendADeliveredRound() async throws {
         let pair = try ChallengePair()
         let id = try await pair.send()
+        let invite = try #require(pair.a.service.matches[id])
         try await pair.accept(id)
         let before = try #require(pair.a.service.matches[id])
+        pair.a.service.matches[id] = invite
+        let accepted = try await pair.guest.refresh(id)
+        #expect(accepted?.phase == .ready)
+        pair.a.service.matches[id] = before
         let session = try await pair.start(pair.guest, id)
         try pair.finish(pair.guest, id, session)
         let sent = try await pair.guest.refresh(id)
@@ -442,5 +487,84 @@ struct IndependentTurnTests {
         try await pair.host.refresh(id)
         let saved = try #require(try pair.host.store.load(id))
         #expect(saved.record.phase == .declined && saved.detail == personal.detail)
+    }
+
+    @Test(arguments: [false, true])
+    func challengeScreens(large: Bool) async throws {
+        let pair = try ChallengePair()
+        let config = GameConfig(size: large ? 7 : 6)
+        func arena(for turns: Turns) -> Arena {
+            let arena = Arena()
+            arena.store = turns.store
+            arena.me = turns.me
+            arena.center.updateAccount(turns.me, restricted: false)
+            arena.turns = turns
+            arena.reloadRows()
+            return arena
+        }
+        func show<V: View>(_ view: V, in arena: Arena, _ name: String) async throws {
+            arena.reloadRows()
+            try await render(view.environment(arena), name: "Challenge \(name) \(large ? "large" : "compact")",
+                             width: large ? 440 : 375, height: large ? 860 : 647)
+        }
+
+        let host = arena(for: pair.host)
+        let guest = arena(for: pair.guest)
+        let friend = Player(id: opponent.id, name: "The Longest Nickname In The Arena")
+        let setup = Setup(mode: .friend, opponent: friend, config: config)
+        try await show(SetupView(setup: setup), in: host, "setup")
+        let id = try await pair.send(config)
+        try await show(TurnView(id: id), in: host, "sent")
+        try await pair.guest.refresh(id)
+        try await show(TurnView(id: id), in: guest, "invitation")
+        try await pair.accept(id)
+        let another = try await pair.send(GameConfig(seconds: 30))
+        try await pair.guest.refresh(another)
+        try await show(HomeView(), in: guest, "home")
+        #expect(guest.badge == 2)
+        try await show(TurnView(id: id), in: guest, "accepted")
+        let first = try await pair.start(pair.host, id)
+        let second = try await pair.start(pair.guest, id)
+        let sibling = Turns(me: opponent, store: MatchStore(container: pair.guest.store.container, scope: "other"),
+                            transport: pair.b, challenges: pair.bob)
+        try await sibling.refresh(id)
+        let tablet = arena(for: sibling)
+        #expect(tablet.badge == 0)
+        try await show(TurnView(id: id), in: tablet, "reserved")
+
+        let outbox = try pair.finish(pair.host, id, first)
+        host.screen = .results(outbox, first.round.board)
+        pair.a.offline = true
+        await host.sync(id)
+        #expect(host.matchNotes[id] != nil && host.badge == 1)
+        try await show(ResultsView(match: outbox, board: first.round.board), in: host, "queued")
+        try await show(HomeView(), in: host, "pending")
+        try pair.finish(pair.guest, id, second)
+        await guest.sync(id)
+        let waiting = try #require(try pair.guest.store.load(id))
+        #expect(waiting.record.phase == .waiting && waiting.record.rival == nil && guest.badge == 1)
+        try await show(ResultsView(match: waiting, board: second.round.board), in: guest, "waiting")
+        pair.a.offline = false
+        await host.sync(id)
+        guard case .results(let pending, let board) = host.screen else {
+            Issue.record("Refreshing dismissed the player's results"); return
+        }
+        #expect(host.matchNotes[id] == nil && pending.record.finalizationPending == true)
+        try await show(ResultsView(match: pending, board: board), in: host, "finalizing")
+        await guest.sync(id)
+        await host.sync(id)
+        let complete = try #require(try pair.host.store.load(id))
+        #expect(complete.record.outcome == .win && complete.record.finalizationPending == false)
+        try await show(ResultsView(match: complete, board: board), in: host, "completed")
+
+        let third = try await pair.start(pair.host, another)
+        try pair.finish(pair.host, another, third)
+        try await pair.guest.respond(another, accept: false)
+        await host.sync(another)
+        let declined = try #require(try pair.host.store.load(another))
+        try await show(ResultsView(match: declined, board: third.round.board), in: host, "declined")
+        host.careerPage = .history
+        try await show(CareerView(), in: host, "history")
+        #expect(try pair.host.store.recent().count == 2)
     }
 }

@@ -6,7 +6,7 @@ nonisolated enum ChallengeError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .account: "Sign in to iCloud in Settings to send or start a friend challenge."
+        case .account: "Sign in to iCloud in Settings to send, accept or play a friend challenge."
         case .changedAccount: "Reconnect the original iCloud account for this challenge."
         case .missing: "Challenge data unavailable. Check that both devices are using the same app environment."
         case .conflict: "This challenge changed on another device. Refresh the match."
