@@ -266,8 +266,9 @@ final class MatchStore {
         do {
             try context.save()
             if let record {
-                // Invitations and start receipts don't change personal statistics.
-                if record.canReview { resultsRevision += 1 }
+                // History pages apply canReview after fetching. Even an unplayed
+                // decline shifts the offsets of older archived rows.
+                if record.canReview || record.archived { resultsRevision += 1 }
                 revision += 1
             }
         } catch {

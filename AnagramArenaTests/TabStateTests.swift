@@ -141,6 +141,27 @@ struct TabStateTests {
         #expect(history.result(for: filter).value?.records == (try store.records(active: false)))
     }
 
+    @Test func declinedInvitationBetweenHistoryPagesDoesNotRepeatTheBoundaryGame() async throws {
+        let store = try MatchStore(container: MatchStore.open(inMemory: true), scope: challenger.id)
+        for i in 0..<41 {
+            var game = testMatch(.solo)
+            let start = Date(timeIntervalSince1970: Double(i))
+            try game.record.begin(at: start)
+            try game.record.finish(Performance(start: start, elapsedMS: 60_000))
+            try store.save(game)
+        }
+        let filter = MatchFilter()
+        let history = store.history
+        await history.load(from: store, filter: filter)
+        #expect(history.result(for: filter).value?.records.count == 40)
+        try store.save(testMatch(phase: .declined))
+        await history.load(from: store, filter: filter)
+        await history.load(from: store, filter: filter, next: true)
+        let rows = try #require(history.result(for: filter).value?.records)
+        #expect(rows.count == 41)
+        #expect(Set(rows.map(\.id)).count == rows.count)
+    }
+
     @Test func failedReadIsNotAnEmptyResultAndDoesNotEraseGoodData() async throws {
         let container = try MatchStore.open(inMemory: true)
         let store = MatchStore(container: container, scope: challenger.id)

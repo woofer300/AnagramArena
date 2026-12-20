@@ -91,6 +91,27 @@ struct StatisticsTests {
         #expect(data.performance(filter: MatchFilter(kind: .solo)).highestScore == 3_600)
     }
 
+    @Test func repeatedPracticeAndMixedBoardSizesUseEligibleDenominators() throws {
+        let board = Board(key: "AEGHOU", solutions: ["HUG", "AEGHOU"], mask: WordMask([]))
+        let config = GameConfig(size: 6, seconds: 0, minimum: .rich)
+        func practice() throws -> MatchRecord {
+            let plan = MatchPlan(mode: .solo, config: config, board: board, percentile: 1)
+            var record = MatchRecord(plan: plan, me: challenger)
+            try record.begin(at: epoch)
+            try record.finish(performance(1, elapsed: 5_000))
+            return record
+        }
+        let first = try practice()
+        let data = CareerData([first, first, try practice(), try game(performance(4), mode: .solo)])
+        #expect(data.lifetime.games == 3 && data.lifetime.unique == 4)
+        let repeats = data.performance(filter: MatchFilter(size: 6, seconds: 0, quality: .elite, minimum: .rich))
+        #expect(repeats.count == 2 && repeats.wordCompletion == 0.5)
+        let report = data.performance()
+        #expect(report.lengths.last?.id == 7 && report.lengths.last?.average == 1)
+        #expect(report.lengths.first?.completion == 1)
+        #expect(report.tapsPerSecond == 36.0 / 70)
+    }
+
     @Test func rivalryStreaksSharesAndPending() throws {
         var rows: [MatchRecord] = []
         for (i, pair) in [(2, 1), (4, 3), (1, 1), (0, 2), (1, 3)].enumerated() {
