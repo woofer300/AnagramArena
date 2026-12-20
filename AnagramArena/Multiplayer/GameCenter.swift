@@ -235,7 +235,7 @@ final class GameKitTurns: TurnTransport {
         self.me = me
     }
 
-    private func authorize() throws {
+    func authorize() throws {
         guard center.available, center.player?.id == me.id, GKLocalPlayer.local.isAuthenticated,
               GKLocalPlayer.local.gamePlayerID == me.id else { throw MatchError.unavailable }
     }
@@ -247,11 +247,12 @@ final class GameKitTurns: TurnTransport {
         request.maxPlayers = 2
         // Group 1 clients cannot decode the new quality IDs. Existing turns
         // are still fetched by match ID, independent of matchmaking groups.
-        request.playerGroup = friend == nil ? 4 : 2
+        request.playerGroup = friend == nil ? 4 : 5
         if let friend {
-            guard let player = center.players[friend.id] else { throw MatchError.unavailable }
+            guard let player = center.players[friend.id], player.gamePlayerID == friend.id,
+                  player.scopedIDsArePersistent() else { throw MatchError.unavailable }
             request.recipients = [player]
-            request.inviteMessage = "Take the first turn in an Anagram Arena challenge."
+            request.inviteMessage = "Play an Anagram Arena challenge when you're ready."
         }
         let match = try await GKTurnBasedMatch.find(for: request)
         return try await snapshot(match)
@@ -299,7 +300,12 @@ final class GameKitTurns: TurnTransport {
     }
 
     private func snapshot(_ match: GKTurnBasedMatch) async throws -> TurnSnapshot {
-        let data = try await match.loadMatchData()
+        let data: Data?
+        do { data = try await match.loadMatchData() }
+        catch where match.participants.contains(where: { $0.status == .declined }) {
+            // A native decline is authoritative even without the setup payload.
+            data = nil
+        }
         try authorize()
         guard match.participants.count == 2,
               let seat = match.participants.firstIndex(where: { $0.player?.gamePlayerID == me.id })
@@ -314,7 +320,7 @@ final class GameKitTurns: TurnTransport {
                             invited: local.status == .invited,
                             declined: local.status == .declined || other.status == .declined,
                             ended: match.status == .ended, limit: match.matchDataMaximumSize, data: data,
-                            localSeat: seat)
+                            localSeat: seat, localActive: local.status == .active)
     }
 
     func write(_ action: TurnWrite, data: Data, snapshot: TurnSnapshot) async throws {
@@ -325,15 +331,18 @@ final class GameKitTurns: TurnTransport {
         switch action {
         case .save:
             try await match.saveCurrentTurn(withMatch: data)
-        case .pass:
+        case .pass, .passResult:
+            if action == .passResult { match.message = "Your friend finished their Anagram Arena round." }
             try await match.endTurn(withNextParticipants: [other], turnTimeout: GKTurnTimeoutNone, match: data)
         case .decline where local.status == .invited:
             try await match.declineInvite()
         case .decline, .end(nil):
+            match.message = nil
             local.matchOutcome = .quit
             other.matchOutcome = .quit
             try await match.endMatchInTurn(withMatch: data)
         case .end(let outcome?):
+            match.message = nil
             local.matchOutcome = outcome == .win ? .won : outcome == .loss ? .lost : .tied
             other.matchOutcome = outcome == .win ? .lost : outcome == .loss ? .won : .tied
             try await match.endMatchInTurn(withMatch: data)

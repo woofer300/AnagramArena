@@ -25,7 +25,7 @@ nonisolated struct CareerData: Sendable {
 
     init(_ records: [MatchRecord]) {
         var byID: [String: MatchRecord] = [:]
-        for record in records where record.local != nil && record.phase != .declined {
+        for record in records where record.local != nil {
             if byID[record.id]?.phase == .completed { continue }
             byID[record.id] = record
         }

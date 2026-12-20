@@ -26,7 +26,7 @@ private final class TestTurnPort: TurnTransport {
         self.snapshot.data = data
         switch action {
         case .save: break
-        case .pass: self.snapshot.mine = false
+        case .pass, .passResult: self.snapshot.mine = false
         case .decline: self.snapshot.declined = true
         case .end: self.snapshot.ended = true
         }
@@ -36,6 +36,18 @@ private final class TestTurnPort: TurnTransport {
 
 @MainActor
 struct TurnTests {
+    // Resume a V1 invitation that was queued by an older build before the
+    // first pass. New friend requests must never silently select that path.
+    private func legacyInvitation(_ turns: Turns, config: GameConfig, board: Board,
+                                  rank: Double) async throws -> MatchRecord {
+        let plan = MatchPlan(id: "test-ID", mode: .friend, config: config, board: board, percentile: rank)
+        var record = MatchRecord(plan: plan, me: turns.me, opponent: opponent, phase: .sending)
+        record.hostID = turns.me.id
+        try turns.store.save(SavedMatch(record: record, detail: MatchDetail(solutions: board.solutions)))
+        let first = try await turns.refresh(plan.id)
+        return try #require(first)
+    }
+
     @Test(arguments: [Quality.rich, .oldRich])
     func setupTurnAcceptanceAndRecoveryAfterLostCallback(minimum: Quality) async throws {
         let container = try MatchStore.open(inMemory: true)
@@ -44,7 +56,7 @@ struct TurnTests {
         let host = Turns(me: challenger, store: store, transport: port)
         let config = GameConfig(minimum: minimum)
         let (board, rank) = try await BoardLibrary.shared.prepare(config)
-        let initial = try await host.create(friend: opponent, config: config, board: board, percentile: rank)
+        let initial = try await legacyInvitation(host, config: config, board: board, rank: rank)
         #expect(port.writes == [.pass] && initial.phase == .waiting)
         #expect(!initial.canReview && initial.local == nil)
 
@@ -222,7 +234,7 @@ struct TurnTests {
         let port = TestTurnPort()
         let host = Turns(me: challenger, store: store, transport: port)
         let (board, rank) = try await BoardLibrary.shared.prepare(.standard)
-        let invitation = try await host.create(friend: opponent, config: .standard, board: board, percentile: rank)
+        let invitation = try await legacyInvitation(host, config: .standard, board: board, rank: rank)
         port.snapshot.mine = true
         await #expect(throws: MatchError.self) { try await host.claim(invitation.id) }
         var fake = TurnState(plan: invitation.plan, host: challenger.id, guest: opponent.id)

@@ -78,12 +78,14 @@ struct ContentView: View {
             while !Task.isCancelled {
                 arena.cloud.request(arena)
                 do { try await Task.sleep(for: .seconds(120)) } catch { return }
-                if arena.activeMatches.contains(where: {
-                    $0.plan.mode.isAsync && ($0.phase == .sending || $0.phase == .submitting)
-                }) {
+                if arena.activeMatches.contains(where: \.needsTurnRefresh) || (try? arena.store?.challengeWork().isEmpty) == false {
                     await arena.sync()
                 }
             }
+        }
+        .onChange(of: arena.cloud.profiles.account) { _, account in
+            // Game Center may sign in before the first iCloud profile check.
+            if account != nil, arena.turns != nil { Task { await arena.sync() } }
         }
         .task {
             for await _ in NotificationCenter.default.notifications(named: .CKAccountChanged) {

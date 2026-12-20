@@ -252,6 +252,37 @@ struct CloudTests {
         #expect(throws: MatchError.self) { try damaged.checkedArchive(playerID: challenger.id) }
     }
 
+    @Test func privateSyncKeepsADeclinedChallengeAndConcurrentBookmark() async throws {
+        let cloud = MemoryCloud()
+        let phone = try await Device(cloud)
+        let tablet = try await Device(cloud)
+        let round = try recordedMatch()
+        let result = try #require(round.record.local)
+        let record = MatchRecord(plan: round.record.plan, me: challenger, opponent: opponent)
+        var game = SavedMatch(record: record, detail: MatchDetail(solutions: round.detail.solutions,
+                                                                 localTape: round.detail.localTape))
+        game.record.hostID = challenger.id
+        game.record.challenge = ChallengeTicket(host: challenger.id, guest: opponent.id, account: phone.owner.account)
+        game.record.claimID = UUID()
+        try game.record.begin(at: result.start)
+        try game.record.finish(result)
+        game.record.phase = .waiting
+        try phone.store.save(game)
+        try await phone.transfer()
+        try await tablet.transfer()
+        try tablet.store.toggleBookmark(game.record.id)
+        game.record.phase = .declined
+        try phone.store.save(game)
+        try await phone.transfer()
+        try await tablet.transfer()
+        try await phone.transfer()
+        let saved = try #require(try phone.store.load(game.record.id))
+        #expect(saved.record.phase == .declined && saved.record.bookmark && saved.record.outcome == nil)
+        #expect(saved.detail == game.detail && saved.record.local == result)
+        #expect(try tablet.store.load(game.record.id) == saved)
+        #expect(try phone.store.pendingCloud().isEmpty && tablet.store.pendingCloud().isEmpty)
+    }
+
     @Test func unreadableRecordingPreservesAnswersAndOtherPlayer() throws {
         let saved = try recordedMatch()
         let fields: [String: Any] = [

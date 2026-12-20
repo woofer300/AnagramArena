@@ -30,8 +30,17 @@ final class CloudKitChallenges: ChallengeTransport {
 
     func account() async throws -> String {
         let id = try await request { try await container.userRecordID().recordName }
-        guard currentAccount() == id else { throw ChallengeError.changedAccount }
+        guard let current = currentAccount() else { throw ChallengeError.retry }
+        guard current == id else { throw ChallengeError.changedAccount }
         return id
+    }
+
+    private func creator(of record: CKRecord) async throws -> String {
+        guard let creator = record.creatorUserRecordID,
+              record.lastModifiedUserRecordID == nil || record.lastModifiedUserRecordID == creator
+        else { throw MatchError.invalid }
+        if creator.recordName == CKCurrentUserDefaultName { return try await account() }
+        return creator.recordName
     }
 
     private func read(_ name: String) async throws -> (CKRecord, ChallengeBlob)? {
@@ -40,9 +49,9 @@ final class CloudKitChallenges: ChallengeTransport {
         do { record = try await request { try await database.record(for: id) } }
         catch let error as CKError where error.code == .unknownItem { return nil }
         guard record.recordID == id, record.recordType == recordType,
-              let creator = record.creatorUserRecordID, record.lastModifiedUserRecordID == creator,
               record.recordChangeTag != nil, let bytes = record["sealed"] as? Data else { throw MatchError.invalid }
-        return (record, ChallengeBlob(creator: creator.recordName, sealed: bytes))
+        let owner = try await creator(of: record)
+        return (record, ChallengeBlob(creator: owner, sealed: bytes))
     }
 
     func fetch(_ name: String) async throws -> ChallengeBlob? {
@@ -67,7 +76,7 @@ final class CloudKitChallenges: ChallengeTransport {
                                                            savePolicy: .ifServerRecordUnchanged, atomically: false)
             guard let result = changes.saveResults[record.recordID] else { throw CKError(.partialFailure) }
             let saved = try result.get()
-            guard saved.creatorUserRecordID?.recordName == blob.creator, currentAccount() == blob.creator
+            guard try await creator(of: saved) == blob.creator, currentAccount() == blob.creator
             else { throw ChallengeError.changedAccount }
         }
     }

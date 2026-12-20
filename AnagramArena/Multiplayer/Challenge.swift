@@ -142,6 +142,11 @@ struct ChallengeMailbox {
         return blob
     }
 
+    func verifyInvitation() async throws {
+        guard seat == .guest else { throw MatchError.invalid }
+        _ = try await anchor()
+    }
+
     func prepareInvitation() async throws {
         guard seat == .host else { throw MatchError.invalid }
         try ticket.verifyHost(account)
@@ -206,8 +211,7 @@ struct ChallengeMailbox {
     /// After Game Center acceptance, a decline and a start contend for the
     /// same one-shot receipt, even on different devices.
     func decline() async throws {
-        guard seat == .guest else { throw MatchError.invalid }
-        _ = try await anchor()
+        try await verifyInvitation()
         switch try await ownSlot() {
         case .open: try await write(.declined, replacing: nil)
         case .declined: return

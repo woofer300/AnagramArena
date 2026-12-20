@@ -236,6 +236,7 @@ extension MatchRecord {
         case .waiting: opponent == nil ? "Matching" : "Waiting"
         case .completed: outcome?.rawValue ?? (hasForfeit ? "Forfeit" : "Finished")
         case .interrupted: "Unconfirmed"
+        case .declining: "Declining"
         case .declined: "Declined"
         }
     }

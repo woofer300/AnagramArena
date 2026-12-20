@@ -10,10 +10,11 @@ struct TurnSnapshot {
     var limit: Int
     var data: Data?
     var localSeat = 0
+    var localActive = true
 }
 
 enum TurnWrite: Equatable {
-    case save, pass, end(Outcome?), decline
+    case save, pass, passResult, end(Outcome?), decline
 }
 
 @MainActor
@@ -32,14 +33,16 @@ final class Turns {
     let me: Player
     let store: MatchStore
     let transport: any TurnTransport
+    let challenges: (any ChallengeTransport)?
     private var updating: Set<String> = []
     private var refreshes: [String: Task<MatchRecord?, Error>] = [:]
     var active = true
 
-    init(me: Player, store: MatchStore, transport: any TurnTransport) {
+    init(me: Player, store: MatchStore, transport: any TurnTransport, challenges: (any ChallengeTransport)? = nil) {
         self.me = me
         self.store = store
         self.transport = transport
+        self.challenges = challenges
     }
 
     private func lock(_ id: String) async throws {
@@ -57,6 +60,13 @@ final class Turns {
                 rematchID: String? = nil) async throws -> MatchRecord {
         let mode: GameMode = friend == nil ? .quick : .friend
         guard config.valid(for: mode) else { throw MatchError.invalid }
+        var challenge: ChallengeTicket?
+        if let friend {
+            guard friend.id != me.id, let challenges else { throw MatchError.unavailable }
+            let account = try await challenges.account()
+            guard active else { throw CancellationError() }
+            challenge = ChallengeTicket(host: me.id, guest: friend.id, account: account)
+        }
         var snapshot: TurnSnapshot
         if let rematchID { snapshot = try await transport.rematch(rematchID) }
         else { snapshot = try await transport.find(friend: friend) }
@@ -70,6 +80,9 @@ final class Turns {
             let (state, board) = try await read(snapshot)
             guard state.plan.mode == mode, friend == nil || snapshot.opponent?.id == friend?.id
             else { throw MatchError.invalid }
+            if let ticket = state.challenge {
+                return try await reconcileChallenge(snapshot, state: state, board: board, ticket: ticket)
+            }
             return try merge(snapshot, state: state, board: board).record
         }
         guard snapshot.mine, !snapshot.ended,
@@ -78,6 +91,7 @@ final class Turns {
         let plan = MatchPlan(id: snapshot.id, mode: mode, config: config, board: board, percentile: percentile)
         var record = MatchRecord(plan: plan, me: me, opponent: friend ?? snapshot.opponent, phase: .sending)
         record.hostID = me.id
+        record.challenge = challenge
         var match = SavedMatch(record: record, detail: MatchDetail(solutions: board.solutions))
         try store.save(match)
         try await initialize(snapshot, game: &match)
@@ -87,15 +101,20 @@ final class Turns {
     private func initialize(_ snapshot: TurnSnapshot, game: inout SavedMatch) async throws {
         let plan = game.record.plan
         let friend = plan.mode == .friend
-        let packet = TurnState(plan: plan, host: me.id, guest: friend ? game.record.opponent?.id : nil)
-        // Game Center sends the invitation only after the first turn ends.
-        // Use that turn solely for setup; the recipient plays first.
+        let packet = TurnState(plan: plan, host: me.id, guest: friend ? game.record.opponent?.id : nil,
+                               challenge: game.record.challenge)
+        if let ticket = packet.challenge {
+            let box = try await mailbox(for: game.record, ticket: ticket)
+            try await box.prepareInvitation()
+        }
+        // The first pass sends the invitation. Only old setup turns require
+        // the sender to wait for a reply before playing.
         try await write(friend ? .pass : .save, state: packet, snapshot: snapshot)
-        game.record.phase = friend ? .waiting : .ready
+        game.record.phase = friend && packet.challenge == nil ? .waiting : .ready
         try store.save(game)
     }
 
-    private func write(_ action: TurnWrite, state: TurnState, snapshot: TurnSnapshot) async throws {
+    func write(_ action: TurnWrite, state: TurnState, snapshot: TurnSnapshot) async throws {
         guard active, !snapshot.ended, snapshot.mine || (action == .decline && snapshot.invited)
         else { throw MatchError.unavailable }
         let wire = try state.usingSeats(local: me.id, opponent: snapshot.opponent?.id, index: snapshot.localSeat)
@@ -103,12 +122,16 @@ final class Turns {
         guard active else { throw CancellationError() }
     }
 
-    private func read(_ snapshot: TurnSnapshot) async throws -> (TurnState, Board) {
+    func read(_ snapshot: TurnSnapshot) async throws -> (TurnState, Board) {
         guard let data = snapshot.data, data.count <= snapshot.limit else { throw MatchError.invalid }
         let opponent = try snapshot.opponent ?? store.summary(snapshot.id)?.opponent
         let state = try MatchWire.decode(TurnState.self, from: data)
             .localized(local: me.id, opponent: opponent?.id, index: snapshot.localSeat)
-        guard state.rounds.count < 2 || snapshot.ended else { throw MatchError.invalid }
+        guard state.rounds.count < 2 || snapshot.ended,
+              !state.declined || snapshot.ended || snapshot.declined else { throw MatchError.invalid }
+        if let existing = try store.summary(snapshot.id), state.challenge != existing.challenge {
+            throw MatchError.invalid
+        }
         return try await state.validate(id: snapshot.id, me: me, opponent: opponent)
     }
 
@@ -169,6 +192,10 @@ final class Turns {
         var snapshot = try await transport.fetch(id)
         guard snapshot.id == id else { throw MatchError.invalid }
         var (state, board) = try await read(snapshot)
+        if let ticket = state.challenge {
+            try await respondToChallenge(snapshot, state: state, board: board, ticket: ticket, accept: accept)
+            return
+        }
         var game = try merge(snapshot, state: state, board: board)
         guard (game.record.canDecline && state.rounds.isEmpty) ||
                 (accept && snapshot.invited && state.plan.mode == .quick) else { throw MatchError.invalid }
@@ -193,6 +220,9 @@ final class Turns {
         let snapshot = try await transport.fetch(id)
         guard snapshot.id == id else { throw MatchError.invalid }
         var (state, board) = try await read(snapshot)
+        if let ticket = state.challenge {
+            return try await claimChallenge(snapshot, state: state, board: board, ticket: ticket)
+        }
         var game = try merge(snapshot, state: state, board: board)
         guard game.record.phase == .ready, game.record.local == nil, !snapshot.invited,
               snapshot.mine, state.rounds[me.id] == nil else { throw MatchError.alreadyPlayed }
@@ -228,11 +258,21 @@ final class Turns {
     }
 
     private func reconcile(_ id: String) async throws -> MatchRecord? {
+        let record = try store.summary(id)
+        if let record, record.archived, record.finalizationPending != true,
+           let ticket = record.challenge {
+            try await retireChallenge(record, ticket: ticket)
+            return record
+        }
         let snapshot = try await transport.fetch(id)
         guard active else { throw CancellationError() }
         guard snapshot.id == id else { throw MatchError.invalid }
-        if snapshot.declined || snapshot.data?.isEmpty != false {
+        if (snapshot.declined && record != nil) || snapshot.data?.isEmpty != false {
             guard var game = try store.load(id), !game.record.archived else { return nil }
+            if let ticket = game.record.challenge, snapshot.declined {
+                return try await declinedChallenge(game, ticket: ticket, native: true)
+            }
+            if game.record.challenge != nil && snapshot.ended { throw MatchError.unavailable }
             if snapshot.declined || snapshot.ended {
                 guard game.record.phase != .playing else { return game.record }
                 game.record.phase = snapshot.declined && game.record.local == nil ? .declined : .interrupted
@@ -244,6 +284,9 @@ final class Turns {
             return game.record
         }
         var (state, board) = try await read(snapshot)
+        if let ticket = state.challenge {
+            return try await reconcileChallenge(snapshot, state: state, board: board, ticket: ticket)
+        }
         let game = try merge(snapshot, state: state, board: board)
         guard game.record.phase == .submitting, let local = game.record.local, snapshot.mine,
               state.claimant == me.id, let token = state.claim, token == game.record.claimID else {

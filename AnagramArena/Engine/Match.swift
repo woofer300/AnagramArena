@@ -213,6 +213,7 @@ nonisolated enum Outcome: String, Codable, CaseIterable, Sendable {
 
 nonisolated enum MatchPhase: String, Codable, Sendable {
     case sending, invited, ready, claimedElsewhere, playing, submitting, waiting, completed, declined, interrupted
+    case declining
 }
 
 /// Always from the device owner's perspective. Never expose the other round to
@@ -224,6 +225,8 @@ nonisolated struct MatchRecord: Codable, Equatable, Identifiable, Sendable {
     var phase: MatchPhase
     var hostID: String?
     var claimID: UUID?
+    var challenge: ChallengeTicket?
+    var finalizationPending: Bool?
     var opponentPlayed: Bool?
     var deliveryUnconfirmed: Bool?
     private(set) var started: Date?
@@ -241,6 +244,9 @@ nonisolated struct MatchRecord: Codable, Equatable, Identifiable, Sendable {
         return .resolve(local, rival)
     }
     var canReview: Bool { local != nil }
+    var needsTurnRefresh: Bool {
+        plan.mode.isAsync && !archived && (challenge != nil || phase == .sending || phase == .submitting)
+    }
     var canDecline: Bool {
         plan.mode == .friend && hostID != me.id && (phase == .invited || phase == .ready) && claimID == nil
     }

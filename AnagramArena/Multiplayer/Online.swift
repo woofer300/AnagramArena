@@ -65,7 +65,14 @@ extension Arena {
             return
         }
         if turns == nil {
-            turns = Turns(me: identity, store: accountStore, transport: GameKitTurns(center: center, me: identity))
+            let gameKit = GameKitTurns(center: center, me: identity)
+            let challenges = CloudKitChallenges { [weak self] in
+                guard let self, self.turns?.transport === gameKit, self.turns?.active == true,
+                      self.store === accountStore, self.cloud.profiles.scope(identity.id) == accountStore.scope,
+                      (try? gameKit.authorize()) != nil else { return nil }
+                return self.cloud.profiles.account
+            }
+            turns = Turns(me: identity, store: accountStore, transport: gameKit, challenges: challenges)
             Task { await sync() }
         }
     }
@@ -83,11 +90,11 @@ extension Arena {
         }
         do {
             var ids: [String]
+            let unfinished = try turns.store.challengeWork()
             if let id { ids = [id] }
             else {
-                var pending = try turns.store.records(active: true).filter {
-                    $0.plan.mode.isAsync && ($0.phase == .sending || $0.phase == .submitting)
-                }.map(\.id)
+                var pending = try turns.store.records(active: true).filter(\.needsTurnRefresh).map(\.id)
+                pending += unfinished
                 if let route = pendingRoute, route.owner == me.id, !pending.contains(route.id) {
                     pending.insert(route.id, at: 0)
                 }
@@ -104,13 +111,17 @@ extension Arena {
             }
             for key in ids {
                 guard turns.active, !Task.isCancelled else { return }
-                if try turns.store.summary(key)?.archived == true { continue }
+                if try turns.store.summary(key)?.archived == true && !unfinished.contains(key) { continue }
                 do {
                     if let updated = try await turns.refresh(key), turns.active {
                         try applyUpdate(updated)
                     }
                 } catch {
-                    if turns.active { networkNote = error.localizedDescription }
+                    if turns.active {
+                        networkNote = error.localizedDescription
+                        // Delivery can succeed even if finalization or cleanup fails.
+                        if let saved = try? turns.store.summary(key) { try applyUpdate(saved) }
+                    }
                 }
             }
         } catch {
@@ -224,7 +235,10 @@ extension Arena {
             guard foreground, case .turn(let visible) = screen, visible == id, turns.active else { return }
             play(game, board: board)
         } catch {
-            if turns.active { report(error) }
+            if turns.active {
+                report(error)
+                await sync(id)
+            }
         }
     }
 }

@@ -1,8 +1,8 @@
 import CloudKit
 import Foundation
 
-/// Only this actor touches CloudKit or temporary asset files. SwiftData stays
-/// local and can open even when iCloud is signed out or misconfigured.
+/// Only this actor touches private history and its temporary asset files.
+/// SwiftData stays local, even when iCloud is signed out or misconfigured.
 actor CloudKitHistory: CloudTransport {
     private lazy var container = CKContainer(identifier: "iCloud.com.chrisvoon.AnagramArena")
     private var database: CKDatabase { container.privateCloudDatabase }
