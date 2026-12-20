@@ -283,12 +283,13 @@ struct ResultsView: View {
     }
 
     private func actions(compact: Bool) -> some View {
+        let playable = plan.config.valid(for: plan.mode)
         let compatible = plan.versions.replay == Versions.current.replay
         let hasLocal = compatible && match.detail.localTape != nil
         let hasRival = compatible && rival != nil && match.detail.rivalTape != nil
         return VStack(spacing: 6) {
             HStack(spacing: 10) {
-                if plan.mode == .solo || (record.archived && arena.center.available) {
+                if playable && (plan.mode == .solo || (record.archived && arena.center.available)) {
                     Button { gettingBoard = true } label: {
                         if gettingBoard {
                             ProgressView().tint(Ink.deep)
@@ -311,7 +312,7 @@ struct ResultsView: View {
                     Text("Replay unavailable").font(.arena(15)).foregroundStyle(Ink.secondary)
                 }
             }
-            if plan.mode == .solo && plan.versions == .current {
+            if playable && plan.mode == .solo && plan.versions == .current {
                 Button {
                     arena.confirm(Setup(mode: .solo), config: plan.config, board: result.board, percentile: plan.percentile)
                 } label: {

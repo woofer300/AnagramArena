@@ -234,7 +234,7 @@ struct OverviewView: View {
                     }
                 }
                 Expandable(title: "Unique words by length") {
-                    ForEach(3...8, id: \.self) { length in
+                    ForEach(3...max(GameConfig.sizes.upperBound, totals.byLength.keys.max() ?? 0), id: \.self) { length in
                         StatRow("\(length) letters", totals.byLength[length, default: 0].formatted())
                     }
                 }

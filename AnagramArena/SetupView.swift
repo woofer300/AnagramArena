@@ -92,7 +92,7 @@ struct SetupView: View {
             Text("Letters")
                 .font(.arenaBold(17))
             HStack(spacing: 9) {
-                ForEach(6...8, id: \.self) { count in
+                ForEach(GameConfig.sizes, id: \.self) { count in
                     option(active: size == count, height: height) { config.size = count } label: {
                         Text("\(count)").font(.numerals(24, weight: .heavy))
                     }

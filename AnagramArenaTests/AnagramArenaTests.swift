@@ -21,12 +21,12 @@ struct BoardTests {
         #expect((2...9).map(Scoring.points) == [0, 100, 400, 1_200, 2_000, 3_000, 4_200, 0])
     }
 
-    @Test(arguments: [6, 7, 8])
+    @Test(arguments: [6, 7])
     func offlineIndex(size: Int) async throws {
         let index = try await BoardLibrary.shared.index(for: size)
         let entries = index.entries
-        let count = [17_058, 27_555, 36_549][size - 6]
-        let maximum = [112_800, 290_700, 729_800][size - 6]
+        let count = [17_058, 27_555][size - 6]
+        let maximum = [112_800, 290_700][size - 6]
         try #require(entries.count == count)
         #expect(entries.last?.score == maximum)
         let uniqueKeys = Set(entries.map(\.key))
@@ -75,11 +75,25 @@ struct BoardTests {
         #expect(index.eligible(.elite) == 4..<6)
     }
 
-    @Test func triangle() async throws {
-        let board = try await bundledBoard("TRIANGLE")
-        #expect(board.solutions.count == 435)
-        #expect(board.maximum == 446_900)
-        #expect(board.preview == "\u{2248}447k max score")
+    @Test(arguments: ["anagram_arena_words", "slurs"])
+    func bundledWordLengths(_ name: String) throws {
+        let url = try #require(Bundle.main.url(forResource: name, withExtension: "txt"))
+        let words = try Data(contentsOf: url).split(separator: 10)
+        let valid = words.allSatisfy { (3...7).contains($0.count) }
+        #expect(valid)
+    }
+
+    @Test func eightLetterBoardsAreRetired() async throws {
+        let config = GameConfig(size: 8)
+        #expect(!GameMode.allCases.contains(where: config.valid))
+        await #expect(throws: MatchError.incompatible) { try await BoardLibrary.shared.prepare(config) }
+        let board = Board(key: "AEGILNRT", solutions: ["TRIANGLE"], mask: WordMask([]))
+        let plan = MatchPlan(mode: .solo, config: config, board: board, percentile: 1)
+        var record = MatchRecord(plan: plan, me: .guest)
+        #expect(throws: MatchError.incompatible) { try record.begin() }
+        let saved = SavedMatch(record: record, detail: MatchDetail(solutions: board.solutions))
+        let archived = try await BoardLibrary.shared.historicalBoard(saved)
+        #expect(archived.maximum == 4_200)
     }
 
     @Test func pollensAndRapidResubmission() async throws {

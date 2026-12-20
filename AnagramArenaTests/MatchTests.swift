@@ -31,7 +31,7 @@ struct MatchTests {
         #expect(!GameConfig(seconds: 90).valid(for: .quick))
     }
 
-    @Test(arguments: [6, 7, 8])
+    @Test(arguments: [6, 7])
     func identicalBoardsAndRules(size: Int) async throws {
         let config = GameConfig(size: size)
         let (board, percentile) = try await BoardLibrary.shared.prepare(config)

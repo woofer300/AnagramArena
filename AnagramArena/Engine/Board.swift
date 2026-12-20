@@ -6,7 +6,7 @@ nonisolated enum Scoring {
         case 5: 1_200
         case 6: 2_000
         case 7: 3_000
-        case 8: 4_200
+        case 8: 4_200 // Keep the version 1 point table identical for existing matches.
         default: 0
         }
     }

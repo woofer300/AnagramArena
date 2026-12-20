@@ -21,6 +21,7 @@ actor BoardLibrary {
     }
 
     func index(for size: Int) throws -> BoardIndex {
+        guard GameConfig.sizes.contains(size) else { throw MatchError.incompatible }
         if let index = indexes[size] { return index }
 
         let csv = try text("boards_\(size)", extension: "csv")

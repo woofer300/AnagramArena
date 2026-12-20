@@ -302,7 +302,7 @@ struct LiveTests {
     }
 
     @Test @MainActor func compactLivePlay() async throws {
-        let config = GameConfig(size: 8)
+        let config = GameConfig(size: 7)
         let friend = Player(id: "friend", name: "The Longest Nickname In The Arena")
         let pair = try await LivePair(config: config, friend: friend)
         let arena = Arena()

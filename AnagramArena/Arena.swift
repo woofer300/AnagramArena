@@ -70,6 +70,7 @@ final class Preferences {
                 if saved.solo != .standard { saved.soloChanged = legacy }
             }
         }
+        saved.migrateBoardSize()
         if !saved.solo.valid(for: .solo) { saved.solo = .standard }
         state = saved
         needsUpload = defaults.data(forKey: key) == nil || defaults.bool(forKey: key + ".dirty")

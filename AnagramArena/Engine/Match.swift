@@ -34,10 +34,15 @@ nonisolated struct GameConfig: Equatable, Codable, Sendable {
     var minimum = Quality.exceptional
 
     static let standard = GameConfig()
+    static let sizes = 6...7
     var duration: String { seconds == 0 ? "Untimed" : "\(seconds)s" }
     var timeLimit: Int? { seconds > 0 ? seconds : nil }
 
     func valid(for mode: GameMode) -> Bool {
+        Self.sizes.contains(size) && validForArchive(mode)
+    }
+
+    fileprivate func validForArchive(_ mode: GameMode) -> Bool {
         (6...8).contains(size) && (seconds > 0 || (mode == .solo && seconds == 0))
             && seconds <= Int.max / 1_000 && (mode != .quick || self == .standard)
     }
@@ -107,7 +112,7 @@ nonisolated struct MatchPlan: Codable, Equatable, Identifiable, Sendable {
 
     func checkShape() throws {
         guard versions.format == Versions.current.format else { throw MatchError.incompatible }
-        guard config.valid(for: mode), !id.isEmpty, id.utf8.count < 256,
+        guard config.validForArchive(mode), !id.isEmpty, id.utf8.count < 256,
               (Date.distantPast...Date.distantFuture).contains(created),
               key.utf8.count == config.size, key.utf8.allSatisfy({ (65...90).contains($0) }),
               homes.sorted() == Array(0..<config.size), (0...1).contains(percentile),
@@ -221,6 +226,7 @@ nonisolated struct MatchRecord: Codable, Equatable, Identifiable, Sendable {
     }
 
     mutating func begin(at date: Date = .now) throws {
+        guard plan.config.valid(for: plan.mode) else { throw MatchError.incompatible }
         guard phase == .ready, started == nil, local == nil else { throw MatchError.alreadyPlayed }
         started = date
         phase = .playing

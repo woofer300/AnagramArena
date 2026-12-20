@@ -23,7 +23,8 @@ Use Swift and SwiftUI. Keep game logic independent of rendering. Preserve the ex
 
 - Home provides Play Online, Challenge Friend, Solo Practice, active games and the five most recent reviewable results. A declined invitation must not displace a result. Hide empty sections; badge invitations and actionable turns. Friends lists searchable, authorized Game Center friends, with native management and challenge actions. Career contains the full chronological history. Settings and the setup shortcuts share persistent sound and haptic preferences. Remember solo settings, with a reset to the default in Settings. Keep tabs off the setup, gameplay and results screens.
 
-- Default to 7 letters, 60 seconds and Exceptional+. Public matches always use these settings. Solo and friend setup offers 6, 7, or 8 letters, 30/60/90/120 seconds and custom positive whole seconds. Untimed practice is solo only.
+- Default to 7 letters, 60 seconds and Exceptional+. Public matches always use these settings. Solo and friend setup offers 6 or 7 letters, 30/60/90/120 seconds and custom positive whole seconds. Untimed practice is solo only.
+- Upgrade saved 8-letter preferences to 7 letters without changing time or quality. Keep archived 8-letter results and recordings readable, but do not start, practice or rematch those boards.
 - Minimum quality: Any / Standard+ / Rich+ / Exceptional+ / Elite select the top 100 / 50 / 15 / 3 / 1 percent of the chosen size. Assign each score the rank of its last tied entry divided by N minus one (zero-based). Classify actual scores at 0 / 50 / 85 / 97 / 99 percent as Sparse / Standard / Rich / Exceptional / Elite. Include all boundary ties, uniformly over unique eligible boards.
 - Select a qualifying board before play. Show its actual maximum rounded to the nearest thousand, e.g. “≈51k max score”. Hide letters and solutions. Keep that board stable through view updates, timer changes and Start. Changing board constraints should prepare a fresh qualifying board. Never start the clock while loading.
 - Start solo and asynchronous rounds immediately with the board visible and interactive. No pause. Use a monotonic deadline. Stop accepting input at expiry, even if the timer display hasn't refreshed. Provide a Finish action in untimed practice.
@@ -53,13 +54,13 @@ Use Swift and SwiftUI. Keep game logic independent of rendering. Preserve the ex
 
 - Bundle Resources/anagram_arena_words.txt and Resources/slurs.txt. Both are uppercase, one entry per line. Inspect them programmatically without dumping their contents into context. The supplied dictionary is authoritative. No additional spelling rules, network lookups or manual boards.
 - Each eligible board is a unique multiset of letters with at least one full-length dictionary solution. Allow repeats. A word can use each tile at most once per submission. All unique constructible dictionary words of length 3 through board size count, including censored words.
-- Award 100 / 400 / 1200 / 2000 / 3000 / 4200 points for lengths 3 / 4 / 5 / 6 / 7 / 8 respectively. The board maximum is the sum for every unique solution. This is the sole quality metric.
+- Both vocabulary and masking lists contain only 3–7 letter words. Award 100 / 400 / 1200 / 2000 / 3000 points for lengths 3 / 4 / 5 / 6 / 7 respectively. Preserve the version 1 point table for compatibility. The board maximum is the sum for every unique solution. This is the sole quality metric.
 
 ### Offline index and runtime selection
 
-1. Write and run a reproducible Python 3 standard-library script under Scripts/. Group unique dictionary words by sorted letters, retaining repetitions. Each distinct 6–8 letter key is a board. MASTER, STREAM and TAMERS all give the single board AEMRST.
+1. Write and run a reproducible Python 3 standard-library script under Scripts/. Group unique dictionary words by sorted letters, retaining repetitions. Each distinct 6- or 7-letter key is a board. MASTER, STREAM and TAMERS all give the single board AEMRST.
 2. For each board enumerate distinct sorted letter subsets of lengths 3 through N, respecting multiplicity. Sum each subset’s dictionary bucket size times its word score. Count each spelling once even if identical tiles can form it several ways.
-3. Generate and bundle Resources/boards_6.csv, boards_7.csv and boards_8.csv. Each row is score,letters with no header, e.g. 55700,ELLNOPS. Sort numerically by score ascending, then alphabetically by key. Include the generated files so normal Xcode builds need no Python. Document how to regenerate when scoring or vocabulary changes.
+3. Generate and bundle Resources/boards_6.csv and boards_7.csv. Each row is score,letters with no header, e.g. 55700,ELLNOPS. Sort numerically by score ascending, then alphabetically by key. Include the generated files so normal Xcode builds need no Python. Document how to regenerate when scoring or vocabulary changes.
 4. Load each index once as needed. Binary-search for the first score ≥ the threshold, then sample an index uniformly from that position through the end. Include every tie, even at the maximum. Shuffle the chosen letters for display. Never retry random boards until one qualifies.
 5. Build a sorted-letter dictionary lookup once off the main thread. Derive answers for the selected board on demand using the same distinct-subset logic. Keep validation in memory and avoid per-tap I/O.
 
@@ -70,7 +71,7 @@ Design an original, polished portrait iPhone game. Aim for a modern competitive 
 - Top safe area: shuffle at upper left, a steady, readable MM:SS timer at upper right. Make untimed mode clear.
 - Upper middle: a prominent score with a smaller count of unique words found. Use stable-width numerals. No running word list.
 - Lower half: a wide, centered Submit button immediately above two closely spaced, aligned horizontal rows. The upper row is the word being built, with one visible slot per board letter. The lower row is the bank. Both rows span nearly the full width, with matching column centers. Keep them comfortably above the home indicator and within thumb reach.
-- Fit all 6–8 tiles in one row on compact and large iPhones. Prioritize generous hit areas, tight spacing and legibility. Keep controls stationary throughout play. No scrolling or keyboard in gameplay.
+- Fit all 6 or 7 tiles in one row on compact and large iPhones. Prioritize generous hit areas, tight spacing and legibility. Keep controls stationary throughout play. No scrolling or keyboard in gameplay.
 
 ## Input, motion and feedback
 
@@ -118,8 +119,8 @@ Design an original, polished portrait iPhone game. Aim for a modern competitive 
 
 Run the `AnagramArena` scheme's app and UI suites on compact and large simulators. Injected transports exercise delivery and conflict handling without contacting another player. Follow [Apple services and two-device checks](docs/DeviceTesting.md) before treating Game Center, notifications or private sync as verified on devices.
 
-For 6 / 7 / 8 letters respectively, check 17,058 / 27,555 / 36,549 distinct boards and maximum scores of 112,800 / 290,700 / 729,800. Check sorted order, percentile endpoints, ties and agreement between Python scores and Swift solutions on sampled boards.
+For 6 / 7 letters respectively, check 17,058 / 27,555 distinct boards and maximum scores of 112,800 / 290,700. Check sorted order, percentile endpoints, ties and agreement between Python scores and Swift solutions on sampled boards.
 
-Use Swift Testing for the engine. Check repeated tiles, removing a middle tile, shuffling mid-word, rapid resubmission, duplicates, invalid words, masking, timer boundaries, forfeits, and threshold extremes at every size. With the supplied dictionary, POLLENS must yield 93 unique words worth 55,700 points, preview ≈56k, and accept POLLS for 1,200 exactly once. TRIANGLE must yield 435 words worth 446,900 points. Use these as tests, never hardcode results in the app.
+Use Swift Testing for the engine. Check repeated tiles, removing a middle tile, shuffling mid-word, rapid resubmission, duplicates, invalid words, masking, timer boundaries, forfeits, and threshold extremes at every size. With the supplied dictionary, POLLENS must yield 93 unique words worth 55,700 points, preview ≈56k, and accept POLLS for 1,200 exactly once. Use these as tests, never hardcode results in the app.
 
-Build and run the app. Exercise a short round through results, Answers and replay. Inspect a compact iPhone at 8 letters and a larger iPhone at 7. Verify resources load from the app bundle and controls fit. Report what you actually ran, failures, and anything requiring physical-device playtesting.
+Build and run the app. Exercise a short round through results, Answers and replay. Inspect a compact iPhone at 6 letters and a larger iPhone at 7. Verify resources load from the app bundle and controls fit. Report what you actually ran, failures, and anything requiring physical-device playtesting.

@@ -186,7 +186,7 @@ struct FilterSheet: View {
                         FilterChoice(title: "Outcome", choices: MatchFilter.Result.allCases, value: $filter.outcome) { $0.rawValue }
                     }
                     ArenaRule()
-                    FilterChoice(title: "Board size", choices: [6, 7, 8], value: $filter.size) { "\($0) letters" }
+                    FilterChoice(title: "Board size", choices: Array(GameConfig.sizes), value: $filter.size) { "\($0) letters" }
                     FilterChoice(title: "Duration", choices: durations, value: $filter.seconds) { $0 == 0 ? "Untimed" : "\($0)s" }
                     FilterChoice(title: "Actual quality", choices: Quality.allCases, value: $filter.quality) { $0.title }
                     if performance {

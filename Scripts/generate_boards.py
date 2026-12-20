@@ -7,7 +7,7 @@ from itertools import combinations
 from pathlib import Path
 
 RESOURCES = Path(__file__).resolve().parents[1] / "Resources"
-POINTS = {3: 100, 4: 400, 5: 1200, 6: 2000, 7: 3000, 8: 4200}
+POINTS = {3: 100, 4: 400, 5: 1200, 6: 2000, 7: 3000}
 
 
 def bucket_scores():
@@ -35,7 +35,7 @@ def main():
     parser.add_argument("--check", action="store_true", help="verify without writing")
     args = parser.parse_args()
     scores = bucket_scores()
-    for size in (6, 7, 8):
+    for size in (6, 7):
         rows = sorted((board_score(k, scores), k) for k in scores if len(k) == size)
         path = RESOURCES / f"boards_{size}.csv"
         data = "".join(f"{score},{key}\n" for score, key in rows).encode("ascii")

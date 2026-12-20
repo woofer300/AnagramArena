@@ -77,6 +77,14 @@ private struct Device {
 
 @MainActor
 struct CloudTests {
+    @Test func legacySettingsKeepTimeAndQuality() throws {
+        let owner = CloudOwner(account: "test", player: challenger.id)
+        var state = PreferenceState(sound: false, solo: GameConfig(size: 8, seconds: 44, minimum: .elite))
+        let migrated = try CloudItem.settings(state).checked(owner: owner)
+        state.solo.size = 7
+        #expect(migrated == .settings(state))
+    }
+
     @Test func tutorialLeavesSavedGamesAndSharedPreferencesAlone() async throws {
         let cloud = MemoryCloud()
         let device = try await Device(cloud)
@@ -85,7 +93,7 @@ struct CloudTests {
         try device.store.save(game)
         try device.store.save(invite)
         let bookmarked = try device.store.toggleBookmark(game.record.id)
-        device.settings.solo = GameConfig(size: 8, seconds: 0, minimum: .elite)
+        device.settings.solo = GameConfig(size: 6, seconds: 0, minimum: .elite)
         device.settings.sound = false
         try await device.transfer()
         let revision = device.store.revision

@@ -18,7 +18,7 @@ colors, drawing a second kind of key or adding a separate animation system.
 
 - First launch: [Welcome](docs/design/welcome.png), [first word](docs/design/tutorial.png), [scoring jump](docs/design/tutorial-score.png), [returning a tile](docs/design/tutorial-edit.png) and [board quality and solo start](docs/design/tutorial-complete.png).
 - Setup: [Elite with sound and haptics off](docs/design/home-maximum.png), [Custom time](docs/design/custom-time.png).
-- Play: [Eight-letter practice with three tiles selected](docs/design/play-practice.png), [successful submission during score count-up](docs/design/play-feedback.png), [automatic submission at zero](docs/design/play-time-up.png).
+- Play: [Six-letter practice with three tiles selected](docs/design/play-practice.png), [successful submission during score count-up](docs/design/play-feedback.png), [automatic submission at zero](docs/design/play-time-up.png).
 - Asynchronous play: [turn preview](docs/design/turn-preview.png), [turn claimed on another device](docs/design/reserved-turn.png) and [waiting for a result](docs/design/waiting-results.png).
 - Live play: [friend setup](docs/design/live-setup.png), [countdown](docs/design/live-countdown.png) and [compact live HUD](docs/design/live-play.png). Setup and play intentionally use a long nickname.
 - Results: [No words scored](docs/design/results-empty.png). Answers remains available.
@@ -110,7 +110,7 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 - Include seconds on active rows and in the turn preview to distinguish similar challenges. Keep Back fixed above a centered preview that scrolls if necessary. Never truncate the one-attempt and forfeit warning. A turn claimed elsewhere offers Refresh match, not Start or Decline.
 - Keep iCloud availability secondary in Settings: neutral status copy, one compact refresh key, a progress indicator only while syncing. Offline practice needs no dismissal or sign-in.
 - In setup, Back sits at top left; sound and haptics sit at top right. Center the wordmark at 60% / 48% of W with the mode just below. For friend matches give the nickname its own mint line below the mode.
-- Stack Letters, Time limit and Board quality with 20 / 12 pt gaps. Options are 55 / 49 high with 9 pt gaps for letters and 7 for times. The solo infinity choice changes the title to Untimed practice. Custom changes from mint to lime and shows the selected seconds when active.
+- Stack Letters, Time limit and Board quality with 20 / 12 pt gaps. Options are 55 / 49 high with a 9 pt gap between the equal-width 6 and 7 keys and 7 pt gaps for times. The solo infinity choice changes the title to Untimed practice. Custom changes from mint to lime and shows the selected seconds when active.
 - Reserve a 23 pt line above the 68 / 60 pt Start key. Show a spinner and disable Start during preparation, then show a lime trophy and the rounded maximum, never the letters. A load error replaces Start with Try again.
 - Custom time uses a surface sheet with a 268 pt detent, drag handle, 24 pt side insets and 18 pt gaps. Focus the number pad in a deep, radius-14 field. Set time stays disabled until the entry is a positive whole number. The setup behind it stays still.
 
@@ -204,7 +204,7 @@ even if the player left during the hold.
 ## Updating the references
 
 For an intentional change, compare the rendered screen with the relevant
-[captures](docs/design/) before replacing them. Check eight letters on a compact
+[captures](docs/design/) before replacing them. Check six letters on a compact
 phone and seven on a large one. Compare alignment, contrast, reach and states,
 not randomized letters or a particular frame of a score animation.
 
