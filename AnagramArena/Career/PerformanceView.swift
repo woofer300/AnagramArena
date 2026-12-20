@@ -49,8 +49,8 @@ struct PerformanceView: View {
 
     private var filterDescription: String {
         let settings = [filter.kind?.rawValue, filter.delivery?.rawValue, filter.size.map { "\($0) letters" },
-                        filter.seconds.map { $0 > 0 ? "\($0)s" : "Untimed" }, filter.minimum?.presetLabel,
-                        filter.quality.map { "\($0.gradeLabel) boards" }].compactMap { $0 }
+                        filter.seconds.map { $0 > 0 ? "\($0)s" : "Untimed" }, filter.minimum?.preset,
+                        filter.quality.map { "\($0.title) boards" }].compactMap { $0 }
         var text = settings.isEmpty ? "All settings" : settings.joined(separator: " \u{00b7} ")
         if let dates = filter.interval {
             let first = dates.start.formatted(date: .abbreviated, time: .omitted)

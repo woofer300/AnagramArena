@@ -39,24 +39,25 @@ nonisolated enum Quality: Int, Codable, Sendable {
         Self.presets.first { $0.perMille >= perMille } ?? .elite
     }
 
-    var title: String {
+    var category: Self {
         switch self {
-        case .sparse, .oldSparse: "Sparse"
-        case .standard, .oldStandard: "Standard"
-        case .rich, .oldRich: "Rich"
-        case .exceptional, .oldExceptional: "Exceptional"
-        case .elite, .oldElite: "Elite"
+        case .oldSparse: .sparse
+        case .oldStandard: .standard
+        case .oldRich: .rich
+        case .oldExceptional: .exceptional
+        case .oldElite: .elite
+        default: self
         }
     }
 
+    var title: String { String(describing: category).capitalized }
+
     var preset: String {
-        if perMille == 0 { return "Any" }
-        return self == .elite || self == .oldElite ? title : title + "+"
+        if category == .sparse { return "Any" }
+        return category == .elite ? title : title + "+"
     }
 
     var range: String { self == .elite ? "Top 0.1%" : "Top \((1000 - perMille) / 10)%" }
-    var presetLabel: String { isLegacy ? "\(preset) (\(range))" : preset }
-    var gradeLabel: String { isLegacy ? "\(title) (legacy)" : title }
 }
 
 nonisolated struct GameConfig: Equatable, Codable, Sendable {

@@ -170,9 +170,8 @@ filter sheets keep the heading and Done key fixed. Use 44 pt minimum rows
 with 8 pt gaps. Put the 22 pt side insets inside the full-width scroll view
 so the edges of native switches remain visible.
 
-When older games are present, list their original presets separately with
-the original top percentage. Mark actual grades from that scale as legacy
-in filters, solo rows and Results. Never rename an archived preset.
+Show each quality name once in filters. Use the original preset and grade
+names without version labels in solo rows, turn previews and Results.
 
 Group related measurements with flat rows, thin tracks and disclosure groups,
 not a card per value. The lifetime points figure uses the score motif. W/L/T indicators

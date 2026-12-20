@@ -148,7 +148,6 @@ struct FilterSheet: View {
         let options = arena.store?.options
         let players = options?.value?.players ?? [:]
         let durations = (options?.value?.durations ?? []).union([0, 30, 60, 90, 120]).sorted()
-        let qualities = Quality.presets + (options?.value?.hasLegacyQuality == true ? Quality.legacy : [])
         VStack(spacing: 14) {
             HStack {
                 Text("Filters").font(.arenaBold(26))
@@ -167,7 +166,7 @@ struct FilterSheet: View {
                     if performance {
                         FilterChoice(title: "Players", choices: MatchFilter.Kind.allCases, value: $filter.kind) { $0.rawValue }
                         FilterChoice(title: "Play style", choices: MatchFilter.Delivery.allCases, value: $filter.delivery) { $0.rawValue }
-                        FilterChoice(title: "Selected minimum", choices: qualities, value: $filter.minimum) { $0.presetLabel }
+                        FilterChoice(title: "Selected minimum", choices: Quality.presets, value: $filter.minimum) { $0.preset }
                     } else {
                         HStack {
                             Image(systemName: "magnifyingglass")
@@ -189,7 +188,7 @@ struct FilterSheet: View {
                     ArenaRule()
                     FilterChoice(title: "Board size", choices: Array(GameConfig.sizes), value: $filter.size) { "\($0) letters" }
                     FilterChoice(title: "Duration", choices: durations, value: $filter.seconds) { $0 == 0 ? "Untimed" : "\($0)s" }
-                    FilterChoice(title: "Actual quality", choices: qualities, value: $filter.quality) { $0.gradeLabel }
+                    FilterChoice(title: "Actual quality", choices: Quality.presets, value: $filter.quality) { $0.title }
                     if performance {
                         ArenaRule()
                         filterToggle("Date range", isOn: $customDates)

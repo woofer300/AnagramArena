@@ -47,8 +47,9 @@ struct MatchTests {
         }
         let old = testMatch(.solo, config: GameConfig(minimum: .oldExceptional)).record
         let current = testMatch(.solo).record
-        #expect(old.plan.config.minimum.presetLabel == "Exceptional+ (Top 3%)")
-        #expect(MatchFilter(quality: .oldExceptional).includes(old))
+        #expect(old.plan.config.minimum.preset == "Exceptional+")
+        #expect(old.plan.quality.title == "Exceptional")
+        #expect(MatchFilter(quality: .exceptional, minimum: .exceptional).includes(old))
         #expect(!MatchFilter(quality: .rich).includes(old))
         #expect(!MatchFilter.standard.includes(old) && MatchFilter.standard.includes(current))
         #expect(throws: MatchError.invalid) { try testMatch(config: GameConfig(minimum: .exceptional)).record.plan.checkShape() }

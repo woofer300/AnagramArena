@@ -271,7 +271,7 @@ struct TurnView: View {
                 Text(record.opponent?.name ?? "Online opponent").font(.arenaBold(28)).minimumScaleFactor(0.75)
                 Text("\(plan.config.size) letters  \u{00b7}  \(plan.config.duration)  \u{00b7}  \(plan.preview)")
                     .font(.arenaBold(19)).foregroundStyle(Ink.lime)
-                Text("\(plan.config.minimum.presetLabel)  \u{00b7}  \(plan.created.formatted(date: .abbreviated, time: .standard))")
+                Text("\(plan.config.minimum.preset)  \u{00b7}  \(plan.created.formatted(date: .abbreviated, time: .standard))")
                     .font(.arena(15)).foregroundStyle(Ink.secondary)
                     .lineLimit(1).minimumScaleFactor(0.8)
                 Text(message(record)).font(.arena(17))
