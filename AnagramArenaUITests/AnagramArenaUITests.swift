@@ -221,7 +221,7 @@ final class AnagramArenaUITests: XCTestCase {
     }
 
     func testCustomTimedRound() {
-        launch(["-letters", "7", "-minimum", "97", "-seconds", "60"])
+        launch(["-letters", "7", "-minimum", "97", "-seconds", "60", "-sound", "YES"])
         let buttons = app.buttons
         let preview = app.staticTexts["boardPreview"].label
         buttons["time.60"].tap()
@@ -256,6 +256,7 @@ final class AnagramArenaUITests: XCTestCase {
         buttons["watchReplay"].tap()
         XCTAssertTrue(buttons["playPause"].waitForExistence(timeout: 4))
         XCTAssertEqual(buttons["playPause"].label, "Pause")
+        XCTAssertTrue(buttons["Mute replay"].exists)
         buttons["Forward five seconds"].tap()
         XCTAssertEqual(app.sliders["Playback position"].normalizedSliderPosition, 1)
         XCTAssertTrue(app.staticTexts["Finished"].exists)
@@ -348,7 +349,7 @@ final class AnagramArenaUITests: XCTestCase {
     }
 
     func testInteractiveReplay() {
-        launch(["-letters", "7", "-seconds", "0", "-minimum", "97"])
+        launch(["-letters", "7", "-seconds", "0", "-minimum", "97", "-sound", "NO"])
         let buttons = app.buttons
         buttons["start"].tap()
         XCTAssertTrue(bank(0).waitForExistence(timeout: 4))
@@ -362,12 +363,20 @@ final class AnagramArenaUITests: XCTestCase {
         buttons["playPause"].tap()
         XCTAssertEqual(buttons["playPause"].label, "Play")
         snapshot("Solo replay")
+        XCTAssertFalse(buttons["Unmute replay"].isEnabled)
         let timeline = app.sliders["Playback position"]
         XCTAssertTrue(timeline.waitForExistence(timeout: 3))
         XCTAssertGreaterThan(timeline.normalizedSliderPosition, 0)
         timeline.adjust(toNormalizedSliderPosition: 0.5)
         snapshot("Scrubbed replay")
         XCTAssertEqual(timeline.normalizedSliderPosition, 0.5, accuracy: 0.1)
+        let chart = app.descendants(matching: .any)["replayChart"]
+        let middle = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.5))
+        let later = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+        middle.press(forDuration: 0.1, thenDragTo: later)
+        XCTAssertEqual(timeline.normalizedSliderPosition, 0.83, accuracy: 0.08)
+        XCTAssertEqual(buttons["playPause"].label, "Play")
+        snapshot("Chart scrub")
         buttons["Back five seconds"].tap()
         XCTAssertLessThan(timeline.normalizedSliderPosition, 0.5)
         buttons["playPause"].tap()

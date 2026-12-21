@@ -15,7 +15,7 @@ struct RoundChart: View {
 
     init(record: MatchRecord, playback: Playback? = nil) {
         let rounds = [record.local, record.rival].compactMap { $0 }
-        end = max(rounds.map(\.elapsed).max() ?? 0, 1)
+        end = playback?.duration ?? max(rounds.map(\.elapsed).max() ?? 0, 1)
         top = max(rounds.map(\.score).max() ?? 0, 100)
         var points: [Sample] = []
         for (index, round) in rounds.enumerated() {
@@ -45,10 +45,19 @@ struct RoundChart: View {
         .chartOverlay { proxy in
             GeometryReader { reader in
                 if let playback, let frame = proxy.plotFrame,
-                   let x = proxy.position(forX: min(playback.position, end)) {
+                   let x = proxy.position(forX: playback.playhead) {
                     let plot = reader[frame]
                     Rectangle().fill(Ink.ivory).frame(width: 1.5, height: plot.height)
                         .position(x: plot.minX + x, y: plot.midY)
+                        .allowsHitTesting(false)
+                    Color.clear.contentShape(Rectangle())
+                        .gesture(DragGesture(minimumDistance: 0)
+                            .onChanged { drag in
+                                guard plot.width > 0 else { return }
+                                playback.scrubbing(true)
+                                playback.playhead = (drag.location.x - plot.minX) / plot.width * end
+                            }
+                            .onEnded { _ in playback.scrubbing(false) })
                 }
             }
         }
@@ -116,6 +125,7 @@ struct ReplayView: View {
                     }
                     Spacer(minLength: 0)
                     RoundChart(record: match.record, playback: playback)
+                        .accessibilityIdentifier("replayChart")
                         .frame(height: dual ? (compact ? 64 : 86) : min(140, height * 0.17))
                         .padding(.horizontal, 20)
                     Spacer(minLength: 0)
@@ -141,12 +151,16 @@ struct ReplayView: View {
             guard playback == nil else { return }
             do {
                 let replay = try Playback(match, board: board)
+                replay.muted = !arena.preferences.sound
                 if phase == .active { replay.toggle() }
                 playback = replay
             } catch { failed = true }
         }
         .onChange(of: phase) { _, phase in
-            if phase != .active { playback?.playing = false }
+            if phase != .active { playback?.pause() }
+        }
+        .onChange(of: arena.preferences.sound) {
+            playback?.muted = !arena.preferences.sound
         }
         .task(id: playback?.playing) {
             guard let playback, playback.playing else { return }
@@ -206,7 +220,6 @@ private struct ReplayBoard: View {
 private struct PlaybackControls: View {
     @Bindable var playback: Playback
     let seconds: Int
-    @State private var resume = false
 
     var body: some View {
         let position = playback.playhead
@@ -218,10 +231,7 @@ private struct PlaybackControls: View {
                 Text("-" + PlayView.clockText(Int(remaining.rounded(.up))))
             }
             .font(.numerals(15)).foregroundStyle(Ink.secondary)
-            Slider(value: $playback.playhead, in: 0...playback.duration) { editing in
-                if editing { resume = playback.playing; playback.playing = false }
-                else if resume && playback.position < playback.duration { playback.toggle() }
-            }
+            Slider(value: $playback.playhead, in: 0...playback.duration, onEditingChanged: playback.scrubbing)
             .accessibilityLabel("Playback position")
             HStack {
                 Button { playback.seek(position - 5) } label: {

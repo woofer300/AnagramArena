@@ -90,6 +90,7 @@ final class Playback {
     var speed = 1.0
     private(set) var position = 0.0
     private var last = ContinuousClock.now
+    private var resumeAfterScrub: Bool?
     var ms: Int { Int((position * 1_000).rounded()) }
     var playhead: Double {
         get { min(position, duration) }
@@ -112,6 +113,21 @@ final class Playback {
         self.tracks = tracks
         duration = max(0.001, local.elapsed, record.rival?.elapsed ?? 0)
         end = max(duration, tracks.map(\.animationEnd).max() ?? 0)
+    }
+
+    func scrubbing(_ editing: Bool) {
+        if editing {
+            if resumeAfterScrub == nil { resumeAfterScrub = playing }
+            playing = false
+        } else {
+            if resumeAfterScrub == true && position < duration && !playing { toggle() }
+            resumeAfterScrub = nil
+        }
+    }
+
+    func pause() {
+        resumeAfterScrub = nil
+        playing = false
     }
 
     func seek(_ seconds: Double, at time: ContinuousClock.Instant = .now) {

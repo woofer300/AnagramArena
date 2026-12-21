@@ -133,6 +133,27 @@ struct ReplayTests {
         #expect(playback.ms == 60_000 && !playback.playing)
     }
 
+    @Test func repeatedDragUpdatesResumeOnlyUninterruptedPlayback() throws {
+        let playback = try Playback(recordedMatch(), board: testBoard)
+        playback.toggle()
+        for position in [20.0, 60, 15] {
+            playback.scrubbing(true)
+            playback.playhead = position
+            #expect(!playback.playing)
+        }
+        playback.scrubbing(false)
+        #expect(playback.playing && playback.playhead == 15)
+        playback.scrubbing(true)
+        playback.pause()
+        playback.scrubbing(false)
+        #expect(!playback.playing)
+        playback.toggle()
+        playback.scrubbing(true)
+        playback.playhead = playback.duration
+        playback.scrubbing(false)
+        #expect(!playback.playing && playback.playhead == playback.duration)
+    }
+
     @Test func expiryFeedbackDoesNotAdvanceTheClockOrDelayTheNextSeek() throws {
         let now = ContinuousClock.now
         let playback = try Playback(recordedMatch(mode: .solo), board: testBoard)
