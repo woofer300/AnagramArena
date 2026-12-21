@@ -148,7 +148,7 @@ struct ReplayView: View {
                         .frame(height: dual ? (compact ? 64 : 86) : min(140, height * 0.17))
                         .padding(.horizontal, 20)
                     Spacer(minLength: 0)
-                    PlaybackControls(playback: playback, seconds: match.record.plan.config.seconds)
+                    PlaybackControls(playback: playback)
                         .padding(.horizontal, 16)
                         .padding(.bottom, 12)
                 } else if failed {
@@ -238,11 +238,10 @@ private struct ReplayBoard: View {
 
 private struct PlaybackControls: View {
     @Bindable var playback: Playback
-    let seconds: Int
 
     var body: some View {
         let position = playback.playhead
-        let remaining = max(0, (seconds > 0 ? Double(seconds) : playback.duration) - position)
+        let remaining = playback.duration - position
         VStack(spacing: 2) {
             HStack {
                 Text(PlayView.clockText(Int(position)))

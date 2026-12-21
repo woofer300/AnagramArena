@@ -346,6 +346,14 @@ final class AnagramArenaUITests: XCTestCase {
         XCTAssertTrue(app.buttons["replay"].exists)
         XCTAssertFalse(app.buttons["finish"].exists)
         XCTAssertFalse(app.staticTexts["timer"].exists)
+        if seconds > 0 {
+            app.buttons["watchReplay"].tap()
+            let timeline = app.sliders["Playback position"]
+            XCTAssertTrue(timeline.waitForExistence(timeout: 4))
+            timeline.adjust(toNormalizedSliderPosition: 1)
+            XCTAssertTrue(app.staticTexts["-00:00"].waitForExistence(timeout: 2))
+            snapshot("Forfeit replay end")
+        }
     }
 
     func testInteractiveReplay() {
