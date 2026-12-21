@@ -167,6 +167,42 @@ struct ReplayTests {
         #expect(playback.tracks[0].frame(at: playback.ms).round.selection == [4, 3])
     }
 
+    @Test func timedForfeitsKeepTheChartScaleWithoutExtendingPlayback() async throws {
+        var match = testMatch()
+        let start = ContinuousClock.now
+        let session = PlaySession(board: testBoard, seconds: 60, at: start, homes: match.record.plan.homes)
+        for letter in "HOG" {
+            let column = try #require(session.round.homes.firstIndex { testBoard.letters[$0] == letter })
+            session.send(.tap(.bank(column)), at: start + .seconds(2))
+        }
+        session.send(.submit, at: start + .seconds(3))
+        session.send(.forfeit, at: start + .seconds(18))
+        let local = session.recording.result
+        try match.record.begin(at: local.start)
+        try match.record.finish(local)
+        match.detail.localTape = session.recording.data
+
+        let playback = try Playback(match, board: testBoard)
+        #expect(RoundChart(record: match.record).end == 60)
+        let chart = RoundChart(record: match.record, playback: playback)
+        #expect(chart.end == 60)
+        playback.playhead = 45
+        #expect(playback.playhead == 18)
+        try await render(ReplayView(match: match, board: testBoard).environment(Arena()),
+                         name: "Forfeit replay")
+
+        let rival = Performance(start: local.start, elapsedMS: 41_000,
+                                words: [WordHit(word: "HUGE", points: 400, ms: 12_000)], forfeited: true)
+        try match.record.resolve(other: rival, at: rival.finish)
+        let partial = try Playback(match, board: testBoard)
+        #expect(partial.duration == 41)
+        #expect(RoundChart(record: match.record, playback: partial).end == 60)
+        try await render(VStack(spacing: 30) {
+            chart.frame(height: 100)
+            RoundChart(record: match.record).frame(height: 100)
+        }.padding(20), name: "Forfeit charts", height: 280)
+    }
+
     @Test func partialReplayKeepsTheFullComparisonTimeline() throws {
         var match = testMatch()
         let start = ContinuousClock.now

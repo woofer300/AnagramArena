@@ -9,15 +9,18 @@ struct RoundChart: View {
         let series: String
     }
     private let samples: [Sample]
-    private let end: Double
+    private let forfeits: [Sample]
+    let end: Double
     private let top: Int
     let playback: Playback?
 
     init(record: MatchRecord, playback: Playback? = nil) {
         let rounds = [record.local, record.rival].compactMap { $0 }
-        end = playback?.duration ?? max(rounds.map(\.elapsed).max() ?? 0, 1)
+        // A timed chart keeps its scale even when the playable recording ends early.
+        end = record.plan.config.timeLimit.map(Double.init) ?? playback?.duration ?? max(rounds.map(\.elapsed).max() ?? 0, 1)
         top = max(rounds.map(\.score).max() ?? 0, 100)
         var points: [Sample] = []
+        var markers: [Sample] = []
         for (index, round) in rounds.enumerated() {
             let series = index == 0 ? "You" : "Opponent"
             var score = 0
@@ -26,9 +29,12 @@ struct RoundChart: View {
                 score += hit.points
                 points.append(Sample(id: points.count, seconds: Double(hit.ms) / 1_000, score: score, series: series))
             }
-            points.append(Sample(id: points.count, seconds: round.elapsed, score: score, series: series))
+            let last = Sample(id: points.count, seconds: round.elapsed, score: score, series: series)
+            points.append(last)
+            if round.forfeited { markers.append(last) }
         }
         samples = points
+        forfeits = markers
         self.playback = playback
     }
 
@@ -41,15 +47,28 @@ struct RoundChart: View {
                     .interpolationMethod(.stepEnd)
                     .lineStyle(StrokeStyle(lineWidth: 2.4, dash: point.series == "You" ? [] : [5, 3]))
             }
+            ForEach(forfeits) { point in
+                RuleMark(x: .value("Seconds", point.seconds))
+                    .foregroundStyle(Ink.coral)
+                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                    .accessibilityHidden(true)
+                PointMark(x: .value("Seconds", point.seconds), y: .value("Points", point.score))
+                    .foregroundStyle(Ink.coral)
+                    .symbolSize(54)
+                    .accessibilityLabel("\(point.series) forfeited")
+                    .accessibilityValue("\(point.seconds.formatted()) seconds, \(point.score) points")
+            }
         }
         .chartOverlay { proxy in
             GeometryReader { reader in
                 if let playback, let frame = proxy.plotFrame,
                    let x = proxy.position(forX: playback.playhead) {
                     let plot = reader[frame]
-                    Rectangle().fill(Ink.ivory).frame(width: 1.5, height: plot.height)
-                        .position(x: plot.minX + x, y: plot.midY)
-                        .allowsHitTesting(false)
+                    if !forfeits.contains(where: { $0.seconds == playback.playhead }) {
+                        Rectangle().fill(Ink.ivory).frame(width: 1.5, height: plot.height)
+                            .position(x: plot.minX + x, y: plot.midY)
+                            .allowsHitTesting(false)
+                    }
                     Color.clear.contentShape(Rectangle())
                         .gesture(DragGesture(minimumDistance: 0)
                             .onChanged { drag in
