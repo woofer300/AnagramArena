@@ -21,6 +21,7 @@ final class AnagramArenaUITests: XCTestCase {
         app.launchArguments = ["-onboardingComplete", "YES"] + arguments
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        if app.buttons["home"].exists { app.buttons["home"].tap() }
         XCTAssertTrue(app.buttons["solo"].waitForExistence(timeout: 10))
         app.buttons["solo"].tap()
         XCTAssertTrue(app.staticTexts["boardPreview"].waitForExistence(timeout: 10))
@@ -111,6 +112,8 @@ final class AnagramArenaUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 4))
         app.activate()
+        XCTAssertTrue(app.staticTexts["timer"].waitForExistence(timeout: 4))
+        endTimedRound()
         XCTAssertTrue(app.staticTexts["finalScore"].waitForExistence(timeout: 4))
         XCTAssertTrue(app.staticTexts["7 letters \u{00b7} 60s \u{00b7} Rich+"].exists)
         app.terminate()
@@ -268,6 +271,8 @@ final class AnagramArenaUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["wordCount"].label, "0 words found")
         XCTAssertFalse(buttons["submit"].isEnabled)
         XCTAssertNotEqual(app.staticTexts["timer"].label, "00:00")
+        endTimedRound()
+        XCTAssertTrue(buttons["answers"].waitForExistence(timeout: 4))
     }
 
     func testPreferencesAndBoardConstraints() throws {
@@ -330,10 +335,17 @@ final class AnagramArenaUITests: XCTestCase {
         XCTAssertFalse(buttons["How to play"].exists)
     }
 
-    func testBackgroundEndsPractice() { backgroundEndsRoundOnReturn(seconds: 0) }
-    func testBackgroundEndsTimedRound() { backgroundEndsRoundOnReturn(seconds: 60) }
+    private func endTimedRound() {
+        app.buttons["finish"].tap()
+        let end = app.alerts.buttons["End Round"]
+        XCTAssertTrue(end.waitForExistence(timeout: 3))
+        end.tap()
+    }
 
-    private func backgroundEndsRoundOnReturn(seconds: Int) {
+    func testBackgroundResumesPractice() { resumeRound(seconds: 0) }
+    func testBackgroundResumesTimedRound() { resumeRound(seconds: 60) }
+
+    private func resumeRound(seconds: Int) {
         launch(["-seconds", String(seconds), "-letters", "6", "-minimum", "0"])
         app.buttons["start"].tap()
         XCTAssertTrue(bank(5).waitForExistence(timeout: 3))
@@ -341,6 +353,17 @@ final class AnagramArenaUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 3))
         app.activate()
+        XCTAssertTrue(app.buttons["word.0"].waitForExistence(timeout: 4))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["word.0"].waitForExistence(timeout: 5))
+        if seconds > 0 {
+            app.buttons["finish"].tap()
+            app.alerts.buttons["Keep Playing"].tap()
+            endTimedRound()
+        } else {
+            app.buttons["finish"].tap()
+        }
         XCTAssertTrue(app.staticTexts["finalScore"].waitForExistence(timeout: 3))
         XCTAssertEqual(app.staticTexts["finalScore"].label, "0")
         XCTAssertTrue(app.buttons["replay"].exists)
@@ -352,7 +375,7 @@ final class AnagramArenaUITests: XCTestCase {
             XCTAssertTrue(timeline.waitForExistence(timeout: 4))
             timeline.adjust(toNormalizedSliderPosition: 1)
             XCTAssertTrue(app.staticTexts["-00:00"].waitForExistence(timeout: 2))
-            snapshot("Forfeit replay end")
+            snapshot("Early finish replay end")
         }
     }
 

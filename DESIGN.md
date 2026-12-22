@@ -112,7 +112,7 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 - Keep unsent [public results](docs/design/public-pending.png) under **Pending Submissions** alongside friend results. Move a submitted round to **Waiting for Opponent** only after delivery is acknowledged.
 - On asynchronous friend setup, place **iCloud required** in secondary type beside the rounded maximum, above Send invitation. Keep the slider, nickname, timer and board layout shared with the other setup screens. Do not add this requirement to live, public or solo play.
 - Keep Back fixed above a centered preview that scrolls if necessary. Show the opponent, size, time, rounded maximum, quality and date, never the letters. A sender sees **Start round** immediately after sending. The recipient sees **Accept challenge** first; accepting replaces that key with Start, not a running timer. Offer Decline until the recipient commits to play. Explain independent timing without showing Game Center turn ownership or guessing whether the other player has played.
-- Keep the one-attempt and forfeit warning fully visible in secondary type. A round reserved elsewhere offers **Refresh match**, not Start or Decline. Match-specific connection guidance belongs with the affected challenge, not over gameplay.
+- Keep the one-attempt and running-clock reminder fully visible in secondary type. A round reserved elsewhere offers **Refresh match**, not Start or Decline. Match-specific connection guidance belongs with the affected challenge, not over gameplay.
 - Keep iCloud availability secondary in Settings: neutral status copy, one compact refresh key, a progress indicator only while syncing. Offline practice needs no dismissal or sign-in.
 - In setup, Back sits at top left; sound and haptics sit at top right. Center the wordmark at 60% / 48% of W with the mode just below. For friend matches give the nickname its own mint line below the mode.
 - Stack Letters, Time limit and Board quality with 20 / 12 pt gaps. Options are 55 / 49 high with a 9 pt gap between the equal-width 6 and 7 keys and 7 pt gaps for times. The solo infinity choice changes the title to Untimed practice. Custom changes from mint to lime and shows the selected seconds when active.
@@ -122,11 +122,11 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 
 ### [Play](AnagramArena/Play/PlayView.swift) and [tile board](AnagramArena/Play/TileBoard.swift)
 
-The 48 pt top bar pairs Shuffle (58 wide) with a right-aligned `MM:SS` clock.
-Practice replaces the clock with a mint infinity label and a 96 pt Finish key.
+The 48 pt top bar starts with a secondary X (44 pt target) then Shuffle (58 wide), with a right-aligned `MM:SS` clock.
+Practice replaces the clock with a mint infinity label. X finishes practice directly.
 Center the score and count between flexible spacers with `min(120, 0.13 * H)`
 extra space above Submit. No keyboard, scrolling, running word list or shifting controls.
-Multiplayer adds a flag with a destructive confirmation beside Shuffle. In live
+Timed play uses a native alert with Keep Playing and either End Round (solo) or Forfeit (multiplayer). In live
 play reserve 44 pt below the local total for the opponent's name, score and
 word count in mint. Use one line when they fit, otherwise center the name
 above the two numbers. Keep the tiles and feedback area fixed. The live lobby
@@ -210,9 +210,9 @@ including coral feedback for a one- or two-letter entry. Hold for at least
 
 Crossfade to Results over 320 ms with ease-in-out timing, keeping the backdrop
 fixed. Results rises 16 pt into place; use only the fade with Reduce Motion.
-Finish in practice skips the hold. If the app goes into the background, do
-not submit the current word. Start the same transition immediately on return,
-even if the player left during the hold.
+Explicit exits skip the hold. Backgrounding preserves the board and running clock.
+On return show the remaining time or normal timeout feedback. If the player
+left during the hold, transition to Results immediately.
 
 ## Updating the references
 

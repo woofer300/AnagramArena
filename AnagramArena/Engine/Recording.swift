@@ -127,7 +127,8 @@ nonisolated struct Recording: Sendable {
     static func validatedSteps(_ data: Data, result: Performance, plan: MatchPlan, board: Board) throws -> [Step] {
         guard plan.versions.replay == Versions.current.replay else { throw MatchError.incompatible }
         let steps = try steps(data, size: plan.config.size)
-        let last: Move = result.forfeited ? .forfeit : plan.config.seconds == 0 ? .finish : .timeUp
+        let earlySolo = plan.mode == .solo && result.elapsedMS < plan.config.seconds * 1_000
+        let last: Move = result.forfeited ? .forfeit : plan.config.seconds == 0 || earlySolo ? .finish : .timeUp
         guard steps.last == Step(ms: result.elapsedMS, move: last) else { throw MatchError.invalid }
         var round = Round(board: board, seconds: nil, homes: plan.homes)
         var taps = 0, repeated = 0, invalid = 0, accepted = 0

@@ -70,9 +70,14 @@ struct PlayView: View {
             .frame(maxWidth: .infinity)
         }
         .task { await session.countDown() }
-        .confirmationDialog("Leaving forfeits this round. The clock is still running.", isPresented: $confirming,
-                            titleVisibility: .visible) {
-            Button("Forfeit round", role: .destructive) { send(.forfeit) }
+        .alert(mode == .solo ? "End round?" : "Forfeit round?", isPresented: $confirming) {
+            Button(mode == .solo ? "End Round" : "Forfeit", role: .destructive) {
+                send(mode == .solo ? .finishPractice : .forfeit)
+            }
+            Button("Keep Playing", role: .cancel) {}
+        } message: {
+            Text(mode == .solo ? "You'll keep your current score. The clock is still running."
+                 : "You'll lose this match, regardless of your score. The clock is still running.")
         }
         .onChange(of: session.secondsLeft, initial: true) { _, seconds in
             if let seconds, (1...3).contains(seconds) { session.feedback(.warning) }
@@ -86,6 +91,21 @@ struct PlayView: View {
 
     private func topBar(target: Tutorial.Target?, narrow: Bool) -> some View {
         HStack(spacing: narrow ? 6 : 10) {
+            if guide == nil {
+                Button {
+                    if session.secondsLeft == nil { send(.finishPractice) }
+                    else { confirming = true }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(Ink.secondary)
+                        .frame(width: 44, height: 48)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(mode == .solo ? "End round" : "Forfeit")
+                .accessibilityIdentifier(mode == .solo ? "finish" : "forfeit")
+            }
             Button { send(.shuffle) } label: {
                 Image(systemName: "shuffle")
                     .font(.system(size: 23, weight: .bold))
@@ -96,11 +116,6 @@ struct PlayView: View {
             .tutorialHighlight(target == .shuffle, radius: 16)
             .accessibilityLabel("Shuffle")
             .accessibilityIdentifier("shuffle")
-            if mode != .solo {
-                Button { confirming = true } label: {
-                    Image(systemName: "flag").frame(width: 38, height: 48)
-                }.buttonStyle(.plain).accessibilityLabel("Forfeit")
-            }
             Spacer(minLength: 0)
             if let guide {
                 Label("Tutorial", systemImage: "infinity")
@@ -129,11 +144,6 @@ struct PlayView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                     .foregroundStyle(Ink.mint)
-                Spacer(minLength: 0)
-                Button("Finish") { send(.finishPractice) }
-                    .buttonStyle(KeyStyle(tone: .dark, height: 48, radius: 16, depth: 3))
-                    .frame(width: 96)
-                    .accessibilityIdentifier("finish")
             }
         }
         .frame(height: 48)

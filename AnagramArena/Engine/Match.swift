@@ -185,7 +185,7 @@ nonisolated struct Performance: Codable, Equatable, Sendable {
     func validate(for plan: MatchPlan, solutions: Set<String>) throws {
         let limit = plan.config.seconds * 1_000
         guard (Date.distantPast...Date.distantFuture).contains(start),
-              elapsedMS >= 0, limit == 0 || (forfeited ? elapsedMS <= limit : elapsedMS == limit),
+              elapsedMS >= 0, limit == 0 || (forfeited || plan.mode == .solo ? elapsedMS <= limit : elapsedMS == limit),
               [invalid, repeated, taps].allSatisfy({ (0...100_000_000).contains($0) }),
               words.count <= solutions.count, words.count == found.count else { throw MatchError.invalid }
         var previous = 0
@@ -294,6 +294,7 @@ nonisolated struct MatchDetail: Codable, Equatable, Sendable {
     let solutions: Set<String>
     var localTape: Data?
     var rivalTape: Data?
+    var startUptime: TimeInterval?
 }
 
 nonisolated extension MatchDetail {
@@ -302,6 +303,7 @@ nonisolated extension MatchDetail {
         solutions = try fields.decode(Set<String>.self, forKey: .solutions)
         localTape = try? fields.decode(Data.self, forKey: .localTape)
         rivalTape = try? fields.decode(Data.self, forKey: .rivalTape)
+        startUptime = try fields.decodeIfPresent(TimeInterval.self, forKey: .startUptime)
     }
 }
 

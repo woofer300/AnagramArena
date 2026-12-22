@@ -39,10 +39,86 @@ struct PlayTests {
         practice.handleScene(.inactive, at: now)
         practice.handleScene(.background, at: now)
         practice.handleScene(.active, at: now + .seconds(10))
-        #expect(practice.round.end == .forfeited)
-        #expect(practice.round.result?.score == 0)
+        #expect(practice.round.end == nil)
+        #expect(practice.round.selection.count == 1)
         #expect(practice.motion.messages.isEmpty)
-        #expect(practice.resultsAt == now)
+        #expect(practice.resultsAt == nil)
+    }
+
+    @Test func relaunchRestoresScoreAndPendingWordWithoutRestarting() throws {
+        let container = try MatchStore.open(inMemory: true)
+        let arena = Arena()
+        arena.me = challenger
+        arena.restore(MatchStore(container: container, scope: challenger.id))
+        let game = testMatch(.solo)
+        arena.play(game, board: testBoard, start: .now - .seconds(20))
+        guard case .playing(let session) = arena.screen else { Issue.record("Not playing"); return }
+        session.send(.shuffle)
+        for word in ["HOG", "HUGE"] {
+            for letter in word {
+                let column = try #require(session.round.homes.firstIndex { testBoard.letters[$0] == letter })
+                session.send(.tap(.bank(column)))
+            }
+            if word == "HOG" { session.send(.submit) }
+        }
+        session.handleScene(.background)
+        let reopened = Arena()
+        reopened.me = challenger
+        reopened.restore(MatchStore(container: container, scope: challenger.id))
+        guard case .playing(let restored) = reopened.screen else { Issue.record("Not restored"); return }
+        #expect(restored.round.score == 100)
+        #expect(restored.secondsLeft == 40)
+        #expect(restored.round.homes == session.round.homes)
+        #expect(restored.round.selection == session.round.selection)
+        restored.handleScene(.active, at: .now + .seconds(45))
+        restored.handleScene(.active, at: .now + .seconds(46))
+        let result = try #require(reopened.current?.record.local)
+        #expect(result.score == 500 && !result.forfeited && result.elapsedMS == 60_000)
+        _ = try Recording.validatedSteps(restored.recording.data, result: result, plan: game.record.plan, board: testBoard)
+    }
+
+    @Test(arguments: [GameMode.friend, .quick, .live])
+    func expiredOnRelaunchPreservesMultiplayerResult(mode: GameMode) throws {
+        let container = try MatchStore.open(inMemory: true)
+        let arena = Arena()
+        arena.me = challenger
+        arena.restore(MatchStore(container: container, scope: challenger.id))
+        let game = testMatch(mode)
+        arena.play(game, board: testBoard)
+        guard case .playing(let session) = arena.screen else { Issue.record("Not playing"); return }
+        for letter in "HOG" {
+            let column = try #require(session.round.homes.firstIndex { testBoard.letters[$0] == letter })
+            session.send(.tap(.bank(column)))
+        }
+        session.handleScene(.background)
+        let store = MatchStore(container: container, scope: challenger.id)
+        var checkpoint = try #require(try store.load(game.record.id))
+        checkpoint.detail.startUptime = try #require(checkpoint.detail.startUptime) - 65
+        try store.save(checkpoint)
+        let reopened = Arena()
+        reopened.me = challenger
+        reopened.restore(store)
+        let saved = try #require(try store.load(game.record.id))
+        let result = try #require(saved.record.local)
+        #expect(result.score == 100 && !result.forfeited && result.elapsedMS == 60_000)
+        #expect(saved.record.phase == (mode == .live ? .interrupted : .submitting))
+        #expect(saved.record.outcome == nil)
+        #expect(saved.detail.startUptime == nil)
+        let tape = try #require(saved.detail.localTape)
+        _ = try Recording.validatedSteps(tape, result: result, plan: game.record.plan, board: testBoard)
+    }
+
+    @Test func timedSoloExitIsReplayableButNotACompetitiveFinish() throws {
+        let plan = testMatch(.solo).record.plan
+        let now = ContinuousClock.now
+        let session = PlaySession(board: testBoard, seconds: 60, at: now, homes: plan.homes)
+        session.send(.tap(.bank(0)), at: now)
+        session.send(.finishPractice, at: now + .seconds(5))
+        let result = session.recording.result
+        #expect(!result.forfeited && result.elapsedMS == 5_000 && result.invalid == 0)
+        try result.validate(for: plan, solutions: testBoard.solutions)
+        _ = try Recording.validatedSteps(session.recording.data, result: result, plan: plan, board: testBoard)
+        #expect(throws: MatchError.self) { try result.validate(for: testMatch().record.plan, solutions: testBoard.solutions) }
     }
 
     @Test func expiryRetargetsTilesAndLocksInputDuringFeedback() throws {

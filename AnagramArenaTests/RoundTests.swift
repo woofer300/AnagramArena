@@ -95,7 +95,6 @@ struct RoundTests {
         var round = Round(board: board, seconds: 1, start: start)
         let lastInstant = start + .seconds(1) - .nanoseconds(1)
         #expect(round.secondsLeft(at: lastInstant) == 1)
-        round.apply(.finishPractice, at: start)
         try round.spell("HOG", at: start)
         var before = round
         before.apply(.submit, at: lastInstant)
@@ -141,7 +140,7 @@ struct RoundTests {
     }
 
     @Test(arguments: [nil, 60] as [Int?])
-    func backgroundKeepsOnlySubmittedWords(seconds: Int?) throws {
+    func explicitForfeitKeepsOnlySubmittedWords(seconds: Int?) throws {
         var round = Round(board: board, seconds: seconds)
         try round.spell("HOG")
         round.apply(.submit)

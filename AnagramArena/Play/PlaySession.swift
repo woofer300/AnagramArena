@@ -8,6 +8,7 @@ final class PlaySession {
     private(set) var resultsAt: ContinuousClock.Instant?
     @ObservationIgnored private(set) var recording: Recording
     @ObservationIgnored var onFinish: ((Recording) -> Void)?
+    @ObservationIgnored var onCheckpoint: ((Data) -> Void)?
     @ObservationIgnored var onScore: ((Int, Int) -> Void)?
     let feedback: (SoundCue) -> Void
 
@@ -20,6 +21,19 @@ final class PlaySession {
         motion = PlayMotion(round: round, at: start)
         secondsLeft = seconds
         self.feedback = feedback
+    }
+
+    func restore(tape: Data, start: ContinuousClock.Instant, now: ContinuousClock.Instant = .now) throws {
+        for step in try Recording.steps(tape, size: round.board.letters.count) {
+            let time = start + .milliseconds(step.ms)
+            guard time <= now, round.deadline.map({ time < $0 }) ?? true else { throw MatchError.invalid }
+            let previous = round.selection
+            let event = try round.replay(step.move, at: time)
+            guard round.end == nil else { throw MatchError.invalid }
+            recording.observe(event, previous: previous, round: round, at: time)
+        }
+        motion = PlayMotion(round: round, at: start)
+        secondsLeft = round.secondsLeft(at: now)
     }
 
     @discardableResult
@@ -51,13 +65,9 @@ final class PlaySession {
     }
 
     func handleScene(_ phase: ScenePhase, at time: ContinuousClock.Instant = .now) {
-        if phase == .background {
-            send(.forfeit, at: time)
-            // Leaving during the final feedback should also skip the remaining hold.
-            resultsAt = time
-        } else if phase == .active {
-            refresh(at: time)
-        }
+        refresh(at: time)
+        if phase != .active, round.end == nil { onCheckpoint?(recording.data) }
+        if phase == .background, round.end != nil { resultsAt = time }
     }
 
     private func refresh(at time: ContinuousClock.Instant = .now) {

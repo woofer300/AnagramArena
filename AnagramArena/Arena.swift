@@ -193,19 +193,40 @@ final class Arena {
             return
         }
         var match = game
-        let date = Date.now
+        let origin = start ?? .now
+        let offset = (ContinuousClock.now - origin) / .seconds(1)
+        let date = Date.now.addingTimeInterval(-offset)
+        match.detail.startUptime = Self.uptime - offset
+        let session = PlaySession(board: board, seconds: game.record.plan.config.timeLimit, at: origin,
+                                  homes: game.record.plan.homes, date: date) { [weak self] in self?.feedback($0) }
+        match.detail.localTape = session.recording.data
         do {
             try match.record.begin(at: date)
             try store.save(match)
         } catch { report(error); return }
-        cloud.stop()
-        let plan = game.record.plan
-        current = match
         if preferences.haptics { accents += 1 }
-        let session = PlaySession(board: board, seconds: plan.config.timeLimit, at: start ?? .now,
-                                  homes: plan.homes, date: date) { [weak self] in self?.feedback($0) }
+        present(session, match: match, store: store)
+    }
+
+    // Darwin's monotonic clock includes sleep and survives process termination.
+    private static var uptime: TimeInterval {
+        Double(clock_gettime_nsec_np(CLOCK_MONOTONIC)) / 1_000_000_000
+    }
+
+    private func present(_ session: PlaySession, match: SavedMatch, store: MatchStore) {
+        cloud.stop()
+        current = match
+        session.onCheckpoint = { [weak self] tape in
+            guard var game = self?.current, game.record.phase == .playing,
+                  game.detail.localTape != tape else { return }
+            game.detail.localTape = tape
+            do {
+                try store.save(game)
+                self?.current = game
+            } catch { self?.report(error) }
+        }
         session.onFinish = { [weak self] log in self?.finish(log, store: store) }
-        if plan.mode == .live, let live {
+        if match.record.plan.mode == .live, let live {
             session.onScore = { [weak live] score, count in
                 Task { @MainActor in live?.update(score: score, count: count) }
             }
@@ -217,6 +238,8 @@ final class Arena {
         guard var match = current else { return }
         do {
             try match.record.finish(log.result)
+            match.detail.startUptime = nil
+            if match.record.plan.mode == .live, live == nil { match.record.phase = .interrupted }
             match.detail.localTape = log.data
             current = match
             try store.save(match)
@@ -245,7 +268,24 @@ final class Arena {
         preferences = Preferences(scope: store.scope)
         retrySaves()
         do {
-            try store.recoverUnfinished(excluding: Set(unsaved[store.scope, default: [:]].keys))
+            var excluded = Set(unsaved[store.scope, default: [:]].keys)
+            for record in try store.records(active: true) where record.phase == .playing && !excluded.contains(record.id) {
+                guard let game = try store.load(record.id), let date = record.started,
+                      let uptime = game.detail.startUptime, let tape = game.detail.localTape else { continue }
+                let plan = record.plan
+                let board = try Board(key: plan.key, solutions: game.detail.solutions,
+                                      mask: BoardLibrary.shared.loadMask(), points: plan.points)
+                let elapsed = max(0, Self.uptime - uptime, Date.now.timeIntervalSince(date))
+                let start = ContinuousClock.now - .seconds(elapsed)
+                let session = PlaySession(board: board, seconds: plan.config.timeLimit, at: start,
+                                          homes: plan.homes, date: date) { [weak self] in self?.feedback($0) }
+                try session.restore(tape: tape, start: start)
+                present(session, match: game, store: store)
+                session.handleScene(.active)
+                excluded.insert(record.id)
+                break
+            }
+            try store.recoverUnfinished(excluding: excluded)
         } catch { report(error) }
         reloadRows()
     }

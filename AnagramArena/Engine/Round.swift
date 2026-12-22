@@ -126,7 +126,7 @@ nonisolated struct Round: Sendable {
             return submitSelection()
 
         case .finishPractice:
-            if deadline == nil { end = .finished }
+            end = .finished
         case .forfeit:
             end = .forfeited
         }
@@ -156,15 +156,15 @@ nonisolated struct Round: Sendable {
 
     /// Replay has its own clock. Use recorded tile IDs, not the bank column
     /// under a finger, and the archived dictionary and point table.
-    mutating func replay(_ move: Move) throws -> Event? {
+    mutating func replay(_ move: Move, at time: ContinuousClock.Instant = .now) throws -> Event? {
         guard end == nil else { throw MatchError.invalid }
         switch move {
         case .select(let id):
             guard let i = homes.firstIndex(of: id), !selection.contains(id) else { throw MatchError.invalid }
-            return apply(.tap(.bank(i)))
+            return apply(.tap(.bank(i)), at: time)
         case .remove(let id):
             guard let i = selection.firstIndex(of: id) else { throw MatchError.invalid }
-            return apply(.tap(.word(i)))
+            return apply(.tap(.word(i)), at: time)
         case .shuffle(let order):
             guard order.sorted() == Array(board.letters.indices) else { throw MatchError.invalid }
             selection.removeAll()
@@ -172,7 +172,7 @@ nonisolated struct Round: Sendable {
             return .shuffled
         case .clear:
             guard !selection.isEmpty else { throw MatchError.invalid }
-            return apply(.clear)
+            return apply(.clear, at: time)
         case .accepted, .invalid, .duplicate:
             guard !selection.isEmpty else { throw MatchError.invalid }
             let event = submitSelection()

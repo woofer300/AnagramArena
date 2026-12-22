@@ -13,7 +13,7 @@ actor BoardLibrary {
         case scoreMismatch
     }
 
-    private func text(_ name: String, extension ext: String) throws -> String {
+    private nonisolated func text(_ name: String, extension ext: String) throws -> String {
         guard let url = Bundle.main.url(forResource: name, withExtension: ext) else {
             throw LoadError.missingResource(name)
         }
@@ -82,11 +82,15 @@ actor BoardLibrary {
         return board
     }
 
+    nonisolated func loadMask() throws -> WordMask {
+        try WordMask(text("slurs", extension: "txt").split(separator: "\n").map(String.init))
+    }
+
     private func loadVocabulary() throws -> Vocabulary {
         if let vocabulary { return vocabulary }
         let lookup = try Vocabulary(
             words: text("anagram_arena_words", extension: "txt"),
-            mask: WordMask(text("slurs", extension: "txt").split(separator: "\n").map(String.init))
+            mask: loadMask()
         )
         vocabulary = lookup
         return lookup

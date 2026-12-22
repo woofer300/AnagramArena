@@ -279,7 +279,7 @@ struct TurnView: View {
                 VStack(spacing: 6) {
                     Text(message(record)).font(.arena(17))
                     if record.challenge != nil && (record.phase == .ready || record.phase == .invited) {
-                        Text("One attempt. Leaving the app during play forfeits your round.")
+                        Text("One attempt. The clock keeps running if you leave the app.")
                             .font(.arena(16)).foregroundStyle(Ink.secondary)
                     }
                 }
@@ -322,7 +322,7 @@ struct TurnView: View {
         }
         if record.phase == .waiting { return "We\u{2019}ll let you know when it\u{2019}s your turn." }
         let state = record.opponentPlayed == true ? "Your opponent has played." : "Your opponent hasn\u{2019}t played yet."
-        return state + " You get one attempt. Leaving the app during play forfeits your round."
+        return state + " You get one attempt. The clock keeps running if you leave the app."
     }
 
     @ViewBuilder private func actions(_ record: MatchRecord) -> some View {
