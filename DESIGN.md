@@ -14,10 +14,10 @@ colors, drawing a second kind of key or adding a separate animation system.
 
 | [Setup](docs/design/setup.png) | [Timed play](docs/design/play-timed.png) | [Results](docs/design/results.png) | [Answers](docs/design/answers.png) |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/design/setup.png" width="172" alt="Seven letters, 60 seconds and Rich+ selected"> | <img src="docs/design/play-timed.png" width="172" alt="Seven bank tiles and disabled Submit"> | <img src="docs/design/results.png" width="172" alt="Final score, progress bars, scored word and replay actions"> | <img src="docs/design/answers.png" width="172" alt="Missed filter selected with solutions grouped by length"> |
+| <img src="docs/design/setup.png" width="172" alt="Seven letters, 60 seconds and Top 1,000 selected"> | <img src="docs/design/play-timed.png" width="172" alt="Seven bank tiles and disabled Submit"> | <img src="docs/design/results.png" width="172" alt="Final score, progress bars, scored word and replay actions"> | <img src="docs/design/answers.png" width="172" alt="Missed filter selected with solutions grouped by length"> |
 
-- First launch: [Welcome](docs/design/welcome.png), [first word](docs/design/tutorial.png), [scoring jump](docs/design/tutorial-score.png), [returning a tile](docs/design/tutorial-edit.png) and [board quality and solo start](docs/design/tutorial-complete.png).
-- Setup: [Elite with sound and haptics off](docs/design/home-maximum.png), [Custom time](docs/design/custom-time.png).
+- First launch: [Welcome](docs/design/welcome.png), [first word](docs/design/tutorial.png), [scoring jump](docs/design/tutorial-score.png), [returning a tile](docs/design/tutorial-edit.png) and [board pool and solo start](docs/design/tutorial-complete.png).
+- Setup: [Top 50 with sound and haptics off](docs/design/home-maximum.png), [Custom time](docs/design/custom-time.png).
 - Play: [Six-letter practice with three tiles selected](docs/design/play-practice.png), [successful submission during score count-up](docs/design/play-feedback.png), [automatic submission at zero](docs/design/play-time-up.png).
 - Friend challenges: [setup](docs/design/challenge-setup.png), [invitation sent](docs/design/challenge-sent.png), [incoming invitation](docs/design/challenge-invitation.png), [active games](docs/design/challenge-home.png), [ready to play](docs/design/turn-preview.png) and [reserved on another device](docs/design/reserved-turn.png).
 - Challenge results: [delivery pending](docs/design/challenge-pending.png), [result sent](docs/design/waiting-results.png), [both rounds saved](docs/design/challenge-finalizing.png) and [declined after play](docs/design/challenge-declined.png).
@@ -70,7 +70,7 @@ particular device, width or size class.
 | --- | --- |
 | `.arena(size)` | Fixed-size Avenir Next Demi Bold. Field units 16, empty-state help 15, answer status 14. |
 | `.arenaBold(size)` | Fixed-size Avenir Next Bold. Sheet titles 26 (Custom time 23), list title 22, word count 20, feedback 19, words 18 with 0.8 tracking, setup labels 17, filters 15. |
-| `.numerals(size, weight:)` | Rounded system face with monospaced digits, bold by default. Clock 32, time choices and threshold 18, row points 17, percentages 16. Use heavy for letter count choices (24) and scores. |
+| `.numerals(size, weight:)` | Rounded system face with monospaced digits, bold by default. Clock 32, time choices 18, pool value 19, row points 17, percentages 16. Use heavy for letter count choices (24) and scores. |
 | `ArenaCaption` | Lime uppercase 14 bold, tracking 2. Mirrored pairs of 24 and 16 pt strokes flank Score and Final score. |
 
 Keep scores on one line in fixed-height frames. The live score's type size is
@@ -85,7 +85,7 @@ not emoji or a second display font.
 - **KeyTone** pairs `.dark` with ivory text, `.ivory` and `.lime` with deep text, and `.disabled` with a gray face and gray text. An ivory setup choice means selected; in play, ivory means available and lime means selected.
 - **KeyStyle** defaults to a 64 pt high lime key, radius 19, depth 5, bold 23 label. A press moves the label and face down by 65% of the depth without moving adjacent controls. Setup choices use radius 14 and depth 3. Submit and tiles use `KeyFace` with stationary `TapTarget`s instead of a release-driven button press.
 - **IconKey** places an 18 pt semibold symbol in a 40 pt translucent deep circle with a fine white rim and a 44 pt square hit area. Off states change both symbol and color. Keep accessible names, On/Off values and selected traits on choices.
-- **Board quality** pairs the lime preset name with the secondary top percentage opposite the heading. The five equally spaced slider stops are Any (Top 100%), Standard+ (Top 10%), Rich+ (Top 3%), Exceptional+ (Top 1%) and Elite (Top 0.1%). Rich+ is the center stop and default.
+- **Board pool** shows the selected pool in lime opposite the heading. Center All, 5,000, 1,000, 250 and 50 below their stops and highlight the selection. Anchor the scale with More variety and Richer boards. Top 1,000 is the default.
 
 ## Layout and spacing
 
@@ -102,7 +102,7 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 
 - Welcome pairs the wordmark and track lines with four real tile faces. Show CAST, CATS and ACTS once, fading only the changing letters. Keep them still with Reduce Motion. Use one lime Learn to play key and a mint Skip tutorial action.
 - Reuse Play's stationary controls and both tile rows. Pair the infinity symbol and Tutorial with Skip in the top bar. Four short strokes mark progress above a mint prompt. Leave `min(90, 0.065 * H)` between the prompt and Submit and let the tutorial score shrink on short screens. A mint outline follows the next suggested tile or control, with a small pointer below bank tiles. These are nonblocking hints, not hit targets.
-- Once the player has practiced all four skills, change Skip to Finish and leave the board playable. The completion screen pairs a short tutorial total with flat board-quality rows. Emphasize Rich+ and its Default label in the middle row, preview the next board without revealing its letters and keep Start solo game and Home together.
+- Once the player has practiced all four skills, change Skip to Finish and leave the board playable. The completion screen pairs a short tutorial total with flat board pool rows. Emphasize Top 1,000 and its Default label in the middle row, preview the next board without revealing its letters and keep Start solo game and Home together.
 - Settings > [How to Play](docs/design/how-to-play.png) reopens the interactive lesson directly.
 
 ### [Home](AnagramArena/HomeView.swift), [setup](AnagramArena/SetupView.swift) and sheets
@@ -111,12 +111,12 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 - Separate **Ready to Play**, **Invitations**, **Pending Submissions**, **Waiting for Opponent** and **On Another Device** on Home. Hide empty sections. Only playable rounds and incoming invitations contribute to the badge. Reserve **Your Turn** for public play. Include seconds on active rows and previews to distinguish similar challenges. Keep the row status at the trailing edge, with no placeholder for a missing score.
 - Keep unsent [public results](docs/design/public-pending.png) under **Pending Submissions** alongside friend results. Move a submitted round to **Waiting for Opponent** only after delivery is acknowledged.
 - On asynchronous friend setup, place **iCloud required** in secondary type beside the rounded maximum, above Send invitation. Keep the slider, nickname, timer and board layout shared with the other setup screens. Do not add this requirement to live, public or solo play.
-- Keep Back fixed above a centered preview that scrolls if necessary. Show the opponent, size, time, rounded maximum, quality and date, never the letters. A sender sees **Start round** immediately after sending. The recipient sees **Accept challenge** first; accepting replaces that key with Start, not a running timer. Offer Decline until the recipient commits to play. Explain independent timing without showing Game Center turn ownership or guessing whether the other player has played.
+- Keep Back fixed above a centered preview that scrolls if necessary. Show the opponent, size, time, rounded maximum, pool and date, never the letters. A sender sees **Start round** immediately after sending. The recipient sees **Accept challenge** first; accepting replaces that key with Start, not a running timer. Offer Decline until the recipient commits to play. Explain independent timing without showing Game Center turn ownership or guessing whether the other player has played.
 - Keep the one-attempt and running-clock reminder fully visible in secondary type. A round reserved elsewhere offers **Refresh match**, not Start or Decline. Match-specific connection guidance belongs with the affected challenge, not over gameplay.
 - Keep iCloud availability secondary in Settings: neutral status copy, one compact refresh key, a progress indicator only while syncing. Offline practice needs no dismissal or sign-in.
 - In setup, Back sits at top left; sound and haptics sit at top right. Center the wordmark at 60% / 48% of W with the mode just below. For friend matches give the nickname its own mint line below the mode.
-- Stack Letters, Time limit and Board quality with 20 / 12 pt gaps. Options are 55 / 49 high with a 9 pt gap between the equal-width 6 and 7 keys and 7 pt gaps for times. The solo infinity choice changes the title to Untimed practice. Custom changes from mint to lime and shows the selected seconds when active.
-- Give the slider a full-width 48 pt hit area. Inset the 6 pt track by 16 pt and mark each stop with an 11 pt ring. Fill through the selected stop in lime. Use a 32 pt ivory `KeyFace` thumb with three grip lines, so position is legible without color. Taps and drags snap at the midpoint between ticks. Animate only the track and thumb for 180 ms unless Reduce Motion is on. Announce the preset and range as one adjustable control.
+- Stack Letters, Time limit and Board pool with 20 / 12 pt gaps. Options are 55 / 49 high with a 9 pt gap between the equal-width 6 and 7 keys and 7 pt gaps for times. The solo infinity choice changes the title to Untimed practice. Custom changes from mint to lime and shows the selected seconds when active.
+- Give the slider a full-width 64 pt hit area. Inset the 6 pt track by 16 pt and mark each stop with an 11 pt ring. Fill through the selected stop in lime. Use a 32 pt ivory `KeyFace` thumb with three grip lines, so position is legible without color. Taps and drags snap at the midpoint between ticks. Animate only the track and thumb for 180 ms unless Reduce Motion is on. Announce the selected pool as one adjustable control.
 - Reserve a 23 pt line above the 68 / 60 pt Start key. Show a spinner and disable Start during preparation, then show a lime trophy and the rounded maximum, never the letters. A load error replaces Start with Try again.
 - Custom time uses a surface sheet with a 268 pt detent, drag handle, 24 pt side insets and 18 pt gaps. Focus the number pad in a deep, radius-14 field. Set time stays disabled until the entry is a positive whole number. The setup behind it stays still.
 
@@ -179,8 +179,7 @@ filter sheets keep the heading and Done key fixed. Use 44 pt minimum rows
 with 8 pt gaps. Put the 22 pt side insets inside the full-width scroll view
 so the edges of native switches remain visible.
 
-Show each quality name once in filters. Use the original preset and grade
-names without version labels in solo rows, challenge previews and Results.
+Distinguish the selected board pool from actual board rank in filters and Results. Show rank in solo rows and the selected pool in challenge previews.
 
 Group related measurements with flat rows, thin tracks and disclosure groups,
 not a card per value. The lifetime points figure uses the score motif. W/L/T indicators
@@ -222,7 +221,7 @@ phone and seven on a large one. Compare alignment, contrast, reach and states,
 not randomized letters or a particular frame of a score animation.
 
 Use the PNG attachments from [AnagramArenaUITests](AnagramArenaUITests/AnagramArenaUITests.swift):
-`testTutorialToStandardSolo()` for first launch through the board-quality preview,
+`testTutorialToStandardSolo()` for first launch through the board pool preview,
 `testSettingsAndOfflineAccess()` for Settings,
 `testSkipAndReplayTutorialFromSettings()` for Home and How to Play,
 `testPreferencesAndBoardConstraints()` for setup settings, `testCustomTimedRound()`

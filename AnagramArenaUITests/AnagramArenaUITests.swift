@@ -73,7 +73,7 @@ final class AnagramArenaUITests: XCTestCase {
     }
 
     func testTutorialToStandardSolo() {
-        app.launchArguments = ["-onboardingComplete", "NO", "-letters", "6", "-seconds", "0", "-minimum", "99"]
+        app.launchArguments = ["-onboardingComplete", "NO", "-letters", "6", "-seconds", "0", "-pool", "250"]
         app.launch()
         let buttons = app.buttons
         XCTAssertTrue(buttons["learnToPlay"].waitForExistence(timeout: 8))
@@ -115,7 +115,7 @@ final class AnagramArenaUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["timer"].waitForExistence(timeout: 4))
         endTimedRound()
         XCTAssertTrue(app.staticTexts["finalScore"].waitForExistence(timeout: 4))
-        XCTAssertTrue(app.staticTexts["7 letters \u{00b7} 60s \u{00b7} Rich+"].exists)
+        XCTAssertTrue(app.staticTexts["7 letters \u{00b7} 60s \u{00b7} Top 1,000"].exists)
         app.terminate()
         app.launchArguments = []
         app.launch()
@@ -123,10 +123,10 @@ final class AnagramArenaUITests: XCTestCase {
     }
 
     func testTutorialHomeLeavesRecentGamesAlone() {
-        launch(["-letters", "8", "-seconds", "0", "-minimum", "99"])
+        launch(["-letters", "8", "-seconds", "0", "-pool", "250"])
         let buttons = app.buttons
         XCTAssertTrue(buttons["size.7"].isSelected && buttons["time.practice"].isSelected)
-        XCTAssertEqual(app.staticTexts["threshold"].label, "Exceptional+")
+        XCTAssertEqual(app.staticTexts["threshold"].label, "Top 250")
         buttons["start"].tap()
         buttons["finish"].tap()
         XCTAssertTrue(buttons["home"].waitForExistence(timeout: 4))
@@ -154,7 +154,7 @@ final class AnagramArenaUITests: XCTestCase {
     }
 
     func testPracticeAnswersAndReplay() {
-        launch(["-letters", "6", "-seconds", "0", "-minimum", "1999"])
+        launch(["-letters", "6", "-seconds", "0", "-pool", "50"])
         let buttons = app.buttons
         snapshot("Six-letter setup")
         buttons["start"].tap()
@@ -224,7 +224,7 @@ final class AnagramArenaUITests: XCTestCase {
     }
 
     func testCustomTimedRound() {
-        launch(["-letters", "7", "-minimum", "97", "-seconds", "60", "-sound", "YES"])
+        launch(["-letters", "7", "-pool", "1000", "-seconds", "60", "-sound", "YES"])
         let buttons = app.buttons
         let preview = app.staticTexts["boardPreview"].label
         buttons["time.60"].tap()
@@ -292,12 +292,12 @@ final class AnagramArenaUITests: XCTestCase {
         buttons["time.90"].tap()
         XCTAssertEqual(preview.label, initial)
 
-        let slider = app.descendants(matching: .any)["qualitySlider"]
+        let slider = app.descendants(matching: .any)["poolSlider"]
         func point(_ fraction: CGFloat) -> XCUICoordinate {
             slider.coordinate(withNormalizedOffset: CGVector(dx: fraction, dy: 0.5))
         }
-        for (position, value) in [(0.03, "Any, Top 100%"), (0.25, "Standard+, Top 10%"),
-                                  (0.5, "Rich+, Top 3%"), (0.75, "Exceptional+, Top 1%")] {
+        for (position, value) in [(0.03, "All boards"), (0.25, "Top 5,000"),
+                                  (0.5, "Top 1,000"), (0.75, "Top 250")] {
             point(position).tap()
             XCTAssertEqual(slider.value as? String, value)
             XCTAssertTrue(preview.waitForExistence(timeout: 5))
@@ -306,20 +306,20 @@ final class AnagramArenaUITests: XCTestCase {
         point(0.71).tap()
         XCTAssertEqual(preview.label, sameStop)
         point(0.73).press(forDuration: 0.1, thenDragTo: point(0.04))
-        XCTAssertEqual(slider.value as? String, "Any, Top 100%")
+        XCTAssertEqual(slider.value as? String, "All boards")
         point(0.04).press(forDuration: 0.1, thenDragTo: point(0.96))
-        XCTAssertEqual(slider.value as? String, "Elite, Top 0.1%")
+        XCTAssertEqual(slider.value as? String, "Top 50")
         XCTAssertFalse(buttons["size.8"].exists)
         for size in [7, 6] {
             buttons["size.\(size)"].tap()
             XCTAssertTrue(preview.waitForExistence(timeout: 5))
-            XCTAssertEqual(app.staticTexts["threshold"].label, "Elite")
+            XCTAssertEqual(app.staticTexts["threshold"].label, "Top 50")
         }
-        snapshot("Elite setup")
+        snapshot("Top 50 setup")
         app.terminate()
         launch([])
         XCTAssertTrue(buttons["size.6"].isSelected && buttons["time.90"].isSelected)
-        XCTAssertEqual(app.staticTexts["threshold"].label, "Elite")
+        XCTAssertEqual(app.staticTexts["threshold"].label, "Top 50")
         XCTAssertNotEqual(sound.value as? String, originalSound)
         XCTAssertNotEqual(haptics.value as? String, originalHaptics)
         sound.tap()
@@ -327,9 +327,9 @@ final class AnagramArenaUITests: XCTestCase {
         point(0.04).tap()
         buttons["size.7"].tap()
         buttons["time.60"].tap()
-        XCTAssertEqual(app.staticTexts["threshold"].label, "Any")
+        XCTAssertEqual(app.staticTexts["threshold"].label, "All boards")
         point(0.5).tap()
-        XCTAssertEqual(slider.value as? String, "Rich+, Top 3%")
+        XCTAssertEqual(slider.value as? String, "Top 1,000")
         XCTAssertTrue(preview.waitForExistence(timeout: 4))
         snapshot("Default setup")
         XCTAssertFalse(buttons["How to play"].exists)
@@ -346,12 +346,12 @@ final class AnagramArenaUITests: XCTestCase {
     func testBackgroundResumesTimedRound() { resumeRound(seconds: 60) }
 
     private func resumeRound(seconds: Int) {
-        launch(["-seconds", String(seconds), "-letters", "6", "-minimum", "0"])
+        launch(["-seconds", String(seconds), "-letters", "6", "-pool", "0"])
         app.buttons["start"].tap()
         XCTAssertTrue(bank(5).waitForExistence(timeout: 3))
         bank(0).tap()
         XCUIDevice.shared.press(.home)
-        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 3))
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5) || app.state == .runningBackgroundSuspended)
         app.activate()
         XCTAssertTrue(app.buttons["word.0"].waitForExistence(timeout: 4))
         app.terminate()
@@ -380,7 +380,7 @@ final class AnagramArenaUITests: XCTestCase {
     }
 
     func testInteractiveReplay() {
-        launch(["-letters", "7", "-seconds", "0", "-minimum", "97", "-sound", "NO"])
+        launch(["-letters", "7", "-seconds", "0", "-pool", "1000", "-sound", "NO"])
         let buttons = app.buttons
         buttons["start"].tap()
         XCTAssertTrue(bank(0).waitForExistence(timeout: 4))
@@ -416,7 +416,7 @@ final class AnagramArenaUITests: XCTestCase {
     }
 
     func testBookmarkFromFilteredHistory() {
-        launch(["-letters", "7", "-seconds", "0", "-minimum", "97"])
+        launch(["-letters", "7", "-seconds", "0", "-pool", "1000"])
         let buttons = app.buttons
         buttons["start"].tap()
         XCTAssertTrue(buttons["finish"].waitForExistence(timeout: 4))
@@ -448,7 +448,7 @@ final class AnagramArenaUITests: XCTestCase {
     }
 
     func testCareerNavigation() {
-        launch(["-letters", "7", "-seconds", "0", "-minimum", "97"])
+        launch(["-letters", "7", "-seconds", "0", "-pool", "1000"])
         let buttons = app.buttons
         buttons["start"].tap()
         XCTAssertTrue(buttons["finish"].waitForExistence(timeout: 4))

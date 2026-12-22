@@ -187,7 +187,7 @@ struct MatchRow: View {
 
     private var modeLabel: String {
         switch record.plan.mode {
-        case .solo: record.plan.quality.title
+        case .solo: record.plan.rankLabel
         case .quick: "Public"
         case .friend: "Friend"
         case .live: "Live"

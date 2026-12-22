@@ -2,7 +2,7 @@ import SwiftUI
 
 struct BoardRequest: Equatable {
     let size: Int
-    let minimum: Quality
+    let pool: BoardPool
 }
 
 struct SetupView: View {
@@ -14,12 +14,12 @@ struct SetupView: View {
     private var sound: Bool { arena.preferences.sound }
     private var haptics: Bool { arena.preferences.haptics }
 
-    @State private var prepared: (request: BoardRequest, board: Board, percentile: Double)?
+    @State private var prepared: (request: BoardRequest, board: Board, rank: Int)?
     @State private var failed = false
     @State private var showCustomTime = false
 
     private let presets = [30, 60, 90, 120]
-    private var request: BoardRequest { BoardRequest(size: size, minimum: config.minimum) }
+    private var request: BoardRequest { BoardRequest(size: size, pool: config.pool) }
     private var board: Board? { prepared?.request == request ? prepared?.board : nil }
 
     init(setup: Setup) {
@@ -60,7 +60,7 @@ struct SetupView: View {
                 VStack(spacing: compact ? 12 : 20) {
                     letterOptions(height: compact ? 49 : 55)
                     timeOptions(height: compact ? 49 : 55)
-                    QualitySlider(selection: $config.minimum)
+                    PoolSlider(selection: $config.pool)
                 }
                 Spacer(minLength: 14)
                 startArea(compact: compact)
@@ -74,7 +74,7 @@ struct SetupView: View {
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .sensoryFeedback(.selection, trigger: size) { _, _ in haptics }
         .sensoryFeedback(.selection, trigger: seconds) { _, _ in haptics }
-        .sensoryFeedback(.selection, trigger: config.minimum) { _, _ in haptics }
+        .sensoryFeedback(.selection, trigger: config.pool) { _, _ in haptics }
         .sensoryFeedback(.selection, trigger: haptics) { _, enabled in enabled }
         .onChange(of: config) { _, value in
             if setup.mode == .solo { arena.preferences.solo = value }
@@ -178,7 +178,7 @@ struct SetupView: View {
             } else {
                 Button {
                     if let board, let prepared {
-                        arena.confirm(setup, config: config, board: board, percentile: prepared.percentile)
+                        arena.confirm(setup, config: config, board: board, rank: prepared.rank)
                     }
                 } label: {
                     HStack(spacing: 11) {
@@ -198,33 +198,31 @@ struct SetupView: View {
         failed = false
         prepared = nil
         do {
-            let (board, percentile) = try await BoardLibrary.shared.prepare(config, excluding: setup.excluding)
+            let (board, rank) = try await BoardLibrary.shared.prepare(config, excluding: setup.excluding)
             try Task.checkCancellation()
-            prepared = (request, board, percentile)
+            prepared = (request, board, rank)
         } catch {
             if !Task.isCancelled { failed = true }
         }
     }
 }
 
-private struct QualitySlider: View {
-    @Binding var selection: Quality
+private struct PoolSlider: View {
+    @Binding var selection: BoardPool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let stops = Quality.presets
+    private let stops = BoardPool.allCases
     private let radius: CGFloat = 16
     private var index: Int { stops.firstIndex(of: selection) ?? 0 }
 
     var body: some View {
-        VStack(spacing: 7) {
+        VStack(spacing: 4) {
             HStack(spacing: 8) {
-                Text("Board quality")
+                Text("Board pool")
                 Spacer(minLength: 0)
-                Text(selection.preset)
+                Text(selection.title)
+                    .font(.numerals(19))
                     .foregroundStyle(Ink.lime)
                     .accessibilityIdentifier("threshold")
-                Text(selection.range)
-                    .font(.numerals(15))
-                    .foregroundStyle(Ink.secondary)
             }
             .font(.arenaBold(17))
             .lineLimit(1).minimumScaleFactor(0.8)
@@ -255,18 +253,29 @@ private struct QualitySlider: View {
                         }
                         .offset(x: offset)
                 }
-                .frame(maxHeight: .infinity)
+                .frame(height: 44)
                 .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: index)
+                .overlay(alignment: .topLeading) {
+                    ForEach(stops.indices, id: \.self) { i in
+                        Text(stops[i].label)
+                            .font(.arenaBold(14))
+                            .foregroundStyle(i == index ? Ink.lime : Ink.secondary)
+                            .fixedSize()
+                            .position(x: radius + CGFloat(i) * pitch, y: 53)
+                    }
+                }
+                .frame(height: 64, alignment: .top)
                 .contentShape(.rect)
                 .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
                     select(Int(((drag.location.x - radius) / pitch).rounded()))
                 })
             }
-            .frame(height: 48)
+            .frame(height: 64)
             .accessibilityElement(children: .ignore)
-            .accessibilityIdentifier("qualitySlider")
-            .accessibilityLabel("Board quality")
-            .accessibilityValue("\(selection.preset), \(selection.range)")
+            .accessibilityIdentifier("poolSlider")
+            .accessibilityLabel("Board pool")
+            .accessibilityValue(selection.title)
+            .accessibilityHint("Smaller pools favor boards with higher maximum scores.")
             .accessibilityAdjustableAction { direction in
                 switch direction {
                 case .increment: select(index + 1)
@@ -274,6 +283,14 @@ private struct QualitySlider: View {
                 @unknown default: break
                 }
             }
+            HStack {
+                Text("More variety")
+                Spacer()
+                Text("Richer boards")
+            }
+            .font(.arena(14))
+            .foregroundStyle(Ink.secondary)
+            .accessibilityHidden(true)
         }
     }
 

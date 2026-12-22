@@ -77,13 +77,13 @@ private struct Device {
 
 @MainActor
 struct CloudTests {
-    @Test func preferencesMigrateWithoutChangingHistory() throws {
+    @Test func boardPoolsRoundTripThroughPreferences() throws {
         let owner = CloudOwner(account: "test", player: challenger.id)
         let defaults = try #require(UserDefaults(suiteName: "ArenaTests.\(UUID().uuidString)"))
         #expect(Preferences(defaults: defaults).solo == .standard)
-        for (old, new) in zip(Quality.legacy, [Quality.sparse, .standard, .standard, .rich, .exceptional]) {
-            let original = PreferenceState(solo: GameConfig(size: 6, seconds: 90, minimum: old))
-            let expected = GameConfig(size: 6, seconds: 90, minimum: new)
+        for pool in BoardPool.allCases {
+            let original = PreferenceState(solo: GameConfig(size: 6, seconds: 90, pool: pool))
+            let expected = GameConfig(size: 6, seconds: 90, pool: pool)
             defaults.set(try PropertyListEncoder().encode(original), forKey: "preferences.test")
             #expect(Preferences(defaults: defaults, scope: "test").solo == expected)
             let checked = try CloudItem.settings(original).checked(owner: owner)
@@ -91,9 +91,9 @@ struct CloudTests {
         }
     }
 
-    @Test func legacySettingsKeepTimeAndQuality() throws {
+    @Test func legacySettingsKeepTimeAndBoardPool() throws {
         let owner = CloudOwner(account: "test", player: challenger.id)
-        var state = PreferenceState(sound: false, solo: GameConfig(size: 8, seconds: 44, minimum: .elite))
+        var state = PreferenceState(sound: false, solo: GameConfig(size: 8, seconds: 44, pool: .top50))
         let migrated = try CloudItem.settings(state).checked(owner: owner)
         state.solo.size = 7
         #expect(migrated == .settings(state))
@@ -107,7 +107,7 @@ struct CloudTests {
         try device.store.save(game)
         try device.store.save(invite)
         let bookmarked = try device.store.toggleBookmark(game.record.id)
-        device.settings.solo = GameConfig(size: 6, seconds: 0, minimum: .elite)
+        device.settings.solo = GameConfig(size: 6, seconds: 0, pool: .top50)
         device.settings.sound = false
         try await device.transfer()
         let revision = device.store.revision
@@ -152,7 +152,7 @@ struct CloudTests {
         try first.store.save(recordedMatch(mode: .solo))
         try first.store.toggleBookmark(game.record.id)
         first.settings.sound = false
-        first.settings.solo = GameConfig(size: 6, seconds: 44, minimum: .elite)
+        first.settings.solo = GameConfig(size: 6, seconds: 44, pool: .top50)
         await cloud.setOffline(true)
         await #expect(throws: URLError.self) { try await first.transfer() }
         #expect(try first.store.pendingCloud().count == 2)

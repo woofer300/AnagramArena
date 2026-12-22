@@ -38,8 +38,8 @@ private final class LivePair {
     var guestSaves: [SavedMatch] = []
 
     init(config: GameConfig = .standard, friend: Player = opponent) async throws {
-        let (board, percentile) = try await BoardLibrary.shared.prepare(config)
-        let plan = MatchPlan(mode: .live, config: config, board: board, percentile: percentile)
+        let (board, rank) = try await BoardLibrary.shared.prepare(config)
+        let plan = MatchPlan(mode: .live, config: config, board: board, rank: rank)
         self.board = board
         self.plan = plan
         let time = Time()

@@ -38,8 +38,8 @@ struct BoardTests {
         }
         #expect(inOrder)
 
-        #expect(index.eligible(.sparse) == 0..<count)
-        #expect(index.percentile(of: maximum) == 1)
+        #expect(index.eligible(.all) == 0..<count)
+        #expect(index.rank(of: maximum) == 1)
         #expect(index.eligibleRange(minimum: 0) == 0..<count)
         #expect(index.eligibleRange(minimum: maximum + 1).isEmpty)
 
@@ -55,15 +55,14 @@ struct BoardTests {
             let hasFullWord = board.solutions.contains { $0.count == size }
             #expect(hasFullWord)
         }
-        let expectedCounts = size == 6 ? [17_058, 1_711, 516, 173, 18] : [27_555, 2_757, 827, 277, 28]
-        #expect(Quality.presets.map { index.eligible($0).count } == expectedCounts)
-        #expect(index.eligible(.rich) == index.eligible(.oldExceptional))
-        for preset in Quality.presets + Quality.legacy {
+        let expectedCounts = size == 6 ? [17_058, 5_008, 1_009, 255, 50] : [27_555, 5_013, 1_000, 250, 50]
+        #expect(BoardPool.allCases.map { index.eligible($0).count } == expectedCounts)
+        for preset in BoardPool.allCases {
             let range = index.eligible(preset)
             let first = entries[range.lowerBound]
-            #expect(index.percentile(of: first.score) >= preset.threshold)
+            #expect(preset.includes(rank: index.rank(of: first.score)))
             if range.lowerBound > 0 {
-                #expect(index.percentile(of: entries[range.lowerBound - 1].score) < preset.threshold)
+                #expect(!preset.includes(rank: index.rank(of: entries[range.lowerBound - 1].score)))
             }
             #expect(index.pick(preset).score >= first.score)
         }
@@ -75,7 +74,7 @@ struct BoardTests {
         })
         #expect(index.eligibleRange(minimum: 2) == 1..<6)
         #expect(index.eligibleRange(minimum: 3) == 4..<6)
-        #expect(index.eligible(.elite) == 4..<6)
+        #expect(index.eligible(.top50) == 0..<6)
     }
 
     @Test(arguments: ["anagram_arena_words", "slurs"])
@@ -91,7 +90,7 @@ struct BoardTests {
         #expect(!GameMode.allCases.contains(where: config.valid))
         await #expect(throws: MatchError.incompatible) { try await BoardLibrary.shared.prepare(config) }
         let board = Board(key: "AEGILNRT", solutions: ["TRIANGLE"], mask: WordMask([]))
-        let plan = MatchPlan(mode: .solo, config: config, board: board, percentile: 1)
+        let plan = MatchPlan(mode: .solo, config: config, board: board, rank: 1)
         var record = MatchRecord(plan: plan, me: .guest)
         #expect(throws: MatchError.incompatible) { try record.begin() }
         let saved = SavedMatch(record: record, detail: MatchDetail(solutions: board.solutions))

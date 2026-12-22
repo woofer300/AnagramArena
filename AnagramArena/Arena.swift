@@ -59,12 +59,12 @@ final class Preferences {
             // Retain V1 defaults and the iOS launch argument overrides.
             let standard = GameConfig.standard
             defaults.register(defaults: ["sound": true, "haptics": true, "letters": standard.size,
-                                         "seconds": standard.seconds, "minimum": standard.minimum.rawValue])
+                                         "seconds": standard.seconds, "pool": standard.pool.rawValue])
             saved.sound = defaults.bool(forKey: "sound")
             saved.haptics = defaults.bool(forKey: "haptics")
             saved.solo = GameConfig(size: defaults.integer(forKey: "letters"),
                                     seconds: defaults.integer(forKey: "seconds"),
-                                    minimum: Quality(rawValue: defaults.integer(forKey: "minimum")) ?? standard.minimum)
+                                    pool: BoardPool(rawValue: defaults.integer(forKey: "pool")) ?? standard.pool)
             if defaults.data(forKey: key) == nil {
                 let legacy = Date(timeIntervalSince1970: 0)
                 if !saved.sound { saved.soundChanged = legacy }
@@ -95,7 +95,7 @@ final class Preferences {
             defaults.set(haptics, forKey: "haptics")
             defaults.set(solo.size, forKey: "letters")
             defaults.set(solo.seconds, forKey: "seconds")
-            defaults.set(solo.minimum.rawValue, forKey: "minimum")
+            defaults.set(solo.pool.rawValue, forKey: "pool")
         }
     }
 }
@@ -169,20 +169,20 @@ final class Arena {
         issue = error.localizedDescription
     }
 
-    func confirm(_ setup: Setup, config: GameConfig, board: Board, percentile: Double) {
+    func confirm(_ setup: Setup, config: GameConfig, board: Board, rank: Int) {
         guard foreground else { return }
         if case .playing = screen { return }
         if setup.mode.isAsync {
-            find(setup, config: config, board: board, percentile: percentile)
+            find(setup, config: config, board: board, rank: rank)
             return
         }
         if setup.mode == .live, let friend = setup.opponent {
-            let plan = MatchPlan(mode: .live, config: config, board: board, percentile: percentile)
+            let plan = MatchPlan(mode: .live, config: config, board: board, rank: rank)
             openLive(friend, plan: plan, board: board)
             return
         }
         guard setup.mode == .solo else { return }
-        let plan = MatchPlan(mode: .solo, config: config, board: board, percentile: percentile)
+        let plan = MatchPlan(mode: .solo, config: config, board: board, rank: rank)
         let match = SavedMatch(record: MatchRecord(plan: plan, me: me), detail: MatchDetail(solutions: board.solutions))
         play(match, board: board)
     }

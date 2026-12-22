@@ -48,10 +48,10 @@ actor BoardLibrary {
         return board
     }
 
-    func prepare(_ config: GameConfig, excluding key: String? = nil) throws -> (Board, Double) {
+    func prepare(_ config: GameConfig, excluding key: String? = nil) throws -> (Board, Int) {
         let index = try index(for: config.size)
-        let entry = index.pick(config.minimum, excluding: key)
-        return (try board(for: entry), index.percentile(of: entry.score))
+        let entry = index.pick(config.pool, excluding: key)
+        return (try board(for: entry), index.rank(of: entry.score))
     }
 
     func validate(_ plan: MatchPlan, requireReplay: Bool = true) throws -> Board {
@@ -63,11 +63,11 @@ actor BoardLibrary {
         let range = index.eligibleRange(minimum: plan.maximum)
         guard let entry = index.entries[range].prefix(while: { $0.score == plan.maximum })
             .first(where: { $0.key == plan.key }),
-            index.percentile(of: entry.score) == plan.percentile else { throw MatchError.invalid }
+            index.rank(of: entry.score) == plan.rank else { throw MatchError.invalid }
         let board = try board(for: entry)
         guard plan.points == board.points,
               plan.possible == MatchPlan(mode: plan.mode, config: plan.config, board: board,
-                                         percentile: plan.percentile).possible else { throw MatchError.invalid }
+                                         rank: plan.rank).possible else { throw MatchError.invalid }
         return board
     }
 

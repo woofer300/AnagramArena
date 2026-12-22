@@ -206,7 +206,7 @@ extension Arena {
         }
     }
 
-    func find(_ setup: Setup, config: GameConfig, board: Board, percentile: Double) {
+    func find(_ setup: Setup, config: GameConfig, board: Board, rank: Int) {
         guard !finding, let turns else { return }
         finding = true
         feedback(.select)
@@ -216,7 +216,7 @@ extension Arena {
             defer { if turns.active { finding = false } }
             do {
                 let record = try await turns.create(friend: setup.opponent, config: config, board: board,
-                                                    percentile: percentile, rematchID: setup.rematchID)
+                                                    rank: rank, rematchID: setup.rematchID)
                 guard turns.active else { return }
                 reloadRows()
                 if case .menu = screen, tab == .home { open(record) }
@@ -229,7 +229,7 @@ extension Arena {
         }
     }
 
-    func playAgain(_ record: MatchRecord, board: Board, percentile: Double) async {
+    func playAgain(_ record: MatchRecord, board: Board, rank: Int) async {
         let mode = record.plan.mode
         var setup = Setup(mode: mode)
         if mode == .quick {
@@ -240,7 +240,7 @@ extension Arena {
             setup.opponent = friend
         }
         guard case .results(let visible, _) = screen, visible.record.id == record.id, !Task.isCancelled else { return }
-        confirm(setup, config: record.plan.config, board: board, percentile: percentile)
+        confirm(setup, config: record.plan.config, board: board, rank: rank)
     }
 
     func playTurn(_ id: String) async {

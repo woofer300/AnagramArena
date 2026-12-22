@@ -168,20 +168,16 @@ and the visible states. Do not log tickets, decrypted payloads or account IDs.
   Game Center accounts before opening an old notification: the other account's
   preview, answers and results must not appear.
 - [ ] **Public.** Cancel before joining. Then join with A, play and leave the
-  match waiting. Join with B later. Check 7 letters, 60 seconds, Rich+ (top 3%),
+  match waiting. Join with B later. Check 7 letters, 60 seconds, Top 1,000,
   no decline after commitment and no letters before Start. Game Center may
   pair a different tester; do not assume that these two requests will match.
-- [ ] **Upgrade.** Queue a public match and a friend setup on a build using
-  the earlier turn protocol. Update one device. Finish with the original
-  board, labels, turn order and GameKit-only claim. A build that understands
-  only seat format 1 must reject new format 2 rather than overwrite it.
-  Public group 4 stays separate from group 1. Check slider haptics when
+- [ ] **Pools.** Check both sizes at all five stops. Verify public matches use group 6 and friend challenges use group 7. Check slider haptics when
   crossing stops, moving within one stop and with haptics disabled.
 - [ ] **Live.** Invite only B. Check that neither the notification nor one
   ready confirmation starts play. Confirm both ready on phones with different
   clock settings. Compare the three-second countdown, first frame, deadline,
   score and word counts. No remote words or tile taps should appear in play.
-  Try cancelling before the start, a tie, and a background forfeit.
+  Try cancelling before the start, a tie, and an explicit forfeit.
 - [ ] **Loss and recovery.** Briefly interrupt the live link, then restore it
   within eight seconds. The clock must not pause. Also try a longer outage
   through the finish. Verify each phone keeps its own round and never fabricates

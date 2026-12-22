@@ -176,7 +176,7 @@ private struct TutorialCompletion: View {
     @Environment(Arena.self) private var arena
     let round: Round
     private let config = GameConfig.standard
-    @State private var prepared: (board: Board, percentile: Double)?
+    @State private var prepared: (board: Board, rank: Int)?
     @State private var failed = false
 
     var body: some View {
@@ -194,7 +194,7 @@ private struct TutorialCompletion: View {
                     }
                     .background { TrackLines().frame(width: width, height: width * 0.6) }
                     Spacer(minLength: 24)
-                    quality
+                    boardPools
                     Spacer(minLength: 22)
                     VStack(spacing: 10) {
                         HStack(spacing: 7) {
@@ -211,7 +211,7 @@ private struct TutorialCompletion: View {
                             Button {
                                 guard let prepared else { return }
                                 arena.confirm(Setup(mode: .solo), config: config,
-                                              board: prepared.board, percentile: prepared.percentile)
+                                              board: prepared.board, rank: prepared.rank)
                             } label: {
                                 Label("Start solo game", systemImage: "play.fill")
                             }
@@ -235,19 +235,20 @@ private struct TutorialCompletion: View {
         .task { await prepare() }
     }
 
-    private var quality: some View {
+    private var boardPools: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Board quality").font(.arenaBold(22))
-            Text("Finding every word earns the maximum score. Quality ranks boards by that score, not by difficulty.")
+            Text("Board pool").font(.arenaBold(22))
+            Text("Boards are ranked by maximum score, not difficulty. Choose a larger pool for variety or a smaller one for richer boards.")
                 .font(.arena(16)).foregroundStyle(Ink.secondary)
             VStack(spacing: 0) {
-                ForEach(Quality.presets, id: \.self) { quality in
-                    let standard = quality == config.minimum
+                ForEach(BoardPool.allCases, id: \.self) { pool in
+                    let standard = pool == config.pool
                     HStack {
-                        Text(quality.preset).font(.arenaBold(17))
-                        if standard { Text("Default").font(.arena(14)).foregroundStyle(Ink.secondary) }
+                        Text(pool.title).font(.arenaBold(17))
                         Spacer()
-                        Text(quality.range).font(.numerals(16))
+                        if standard { Text("Default").font(.arenaBold(15)) }
+                        else if pool == .all { Text("Most variety").font(.arena(15)).foregroundStyle(Ink.secondary) }
+                        else if pool == .top50 { Text("Richest boards").font(.arena(15)).foregroundStyle(Ink.secondary) }
                     }
                     .foregroundStyle(standard ? Ink.lime : Ink.ivory)
                     .frame(height: 38)

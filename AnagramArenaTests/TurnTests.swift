@@ -39,8 +39,8 @@ struct TurnTests {
     // Resume a V1 invitation that was queued by an older build before the
     // first pass. New friend requests must never silently select that path.
     private func legacyInvitation(_ turns: Turns, config: GameConfig, board: Board,
-                                  rank: Double) async throws -> MatchRecord {
-        let plan = MatchPlan(id: "test-ID", mode: .friend, config: config, board: board, percentile: rank)
+                                  rank: Int) async throws -> MatchRecord {
+        let plan = MatchPlan(id: "test-ID", mode: .friend, config: config, board: board, rank: rank)
         var record = MatchRecord(plan: plan, me: turns.me, opponent: opponent, phase: .sending)
         record.hostID = turns.me.id
         try turns.store.save(SavedMatch(record: record, detail: MatchDetail(solutions: board.solutions)))
@@ -48,13 +48,13 @@ struct TurnTests {
         return try #require(first)
     }
 
-    @Test(arguments: [Quality.rich, .oldRich])
-    func setupTurnAcceptanceAndRecoveryAfterLostCallback(minimum: Quality) async throws {
+    @Test(arguments: [BoardPool.top1000, .top50])
+    func setupTurnAcceptanceAndRecoveryAfterLostCallback(pool: BoardPool) async throws {
         let container = try MatchStore.open(inMemory: true)
         let store = MatchStore(container: container, scope: "host")
         let port = TestTurnPort()
         let host = Turns(me: challenger, store: store, transport: port)
-        let config = GameConfig(minimum: minimum)
+        let config = GameConfig(pool: pool)
         let (board, rank) = try await BoardLibrary.shared.prepare(config)
         let initial = try await legacyInvitation(host, config: config, board: board, rank: rank)
         #expect(port.writes == [.pass] && initial.phase == .waiting)
@@ -116,7 +116,7 @@ struct TurnTests {
         let port = TestTurnPort()
         let turns = Turns(me: challenger, store: store, transport: port)
         let (board, rank) = try await BoardLibrary.shared.prepare(.standard)
-        let plan = MatchPlan(id: "friend", mode: .friend, config: .standard, board: board, percentile: rank)
+        let plan = MatchPlan(id: "friend", mode: .friend, config: .standard, board: board, rank: rank)
         port.snapshot = TurnSnapshot(id: "friend", opponent: opponent, mine: true, invited: true, limit: 4096,
                                      data: try TurnState(plan: plan, host: opponent.id, guest: challenger.id).packed(limit: 4096))
         try await turns.respond("friend", accept: false)
@@ -124,7 +124,7 @@ struct TurnTests {
         #expect(try store.summary("friend")?.phase == .declined)
         #expect(try store.summary("friend")?.outcome == nil)
         port.snapshot = TurnSnapshot(id: "public", mine: true, limit: 4096)
-        let quick = try await turns.create(friend: nil, config: .standard, board: board, percentile: rank)
+        let quick = try await turns.create(friend: nil, config: .standard, board: board, rank: rank)
         #expect(quick.phase == .ready && !quick.canDecline && quick.plan.mode == .quick)
         await #expect(throws: MatchError.self) { try await turns.respond(quick.id, accept: false) }
         let elsewhere = try MatchStore(container: MatchStore.open(inMemory: true), scope: "another device")
@@ -158,7 +158,7 @@ struct TurnTests {
         let port = TestTurnPort()
         let turns = Turns(me: challenger, store: store, transport: port)
         let (board, rank) = try await BoardLibrary.shared.prepare(.standard)
-        let initial = try await turns.create(friend: nil, config: .standard, board: board, percentile: rank)
+        let initial = try await turns.create(friend: nil, config: .standard, board: board, rank: rank)
         var (game, _) = try await turns.claim(initial.id)
         let origin = ContinuousClock.now
         let date = Date.now
@@ -183,8 +183,9 @@ struct TurnTests {
         #expect(port.writes == [.save, .save, .pass])
     }
 
-    @Test(arguments: [Quality.rich, .oldExceptional])
-    func publicSeatsSurviveDifferentIdentifiersAndAnUnlistedOutbox(minimum: Quality) async throws {
+    @Test
+    func publicSeatsSurviveDifferentIdentifiersAndAnUnlistedOutbox() async throws {
+        let pool = BoardPool.top1000
         let container = try MatchStore.open(inMemory: true)
         let a = MatchStore(container: container, scope: challenger.id)
         let b = MatchStore(container: container, scope: opponent.id)
@@ -193,8 +194,8 @@ struct TurnTests {
         let host = Turns(me: challenger, store: a, transport: port)
         let guest = Turns(me: opponent, store: b, transport: port)
         let (board, rank) = try await BoardLibrary.shared.prepare(.standard)
-        let initial = try await host.create(friend: nil, config: GameConfig(minimum: minimum), board: board, percentile: rank)
-        #expect(initial.plan.config.minimum == minimum)
+        let initial = try await host.create(friend: nil, config: GameConfig(pool: pool), board: board, rank: rank)
+        #expect(initial.plan.config.pool == pool)
         var (mine, _) = try await host.claim(initial.id)
         let duplicate = mine
         try mine.record.begin()
@@ -219,7 +220,7 @@ struct TurnTests {
         port.snapshot.mine = true
         port.snapshot.localSeat = 0
         port.snapshot.opponent = Player(id: "only-visible-to-guest", name: challenger.name)
-        let joined = try await guest.create(friend: nil, config: .standard, board: board, percentile: rank)
+        let joined = try await guest.create(friend: nil, config: .standard, board: board, rank: rank)
         #expect(joined.plan == initial.plan && joined.phase == .ready && joined.opponentPlayed == true)
         #expect(!joined.canReview && joined.rival == nil && !joined.canDecline)
         var (theirs, _) = try await guest.claim(initial.id)
@@ -269,7 +270,7 @@ struct TurnTests {
         let turns = Turns(me: challenger, store: store, transport: port)
         arena.turns = turns
         let (board, rank) = try await BoardLibrary.shared.prepare(.standard)
-        let initial = try await turns.create(friend: nil, config: .standard, board: board, percentile: rank)
+        let initial = try await turns.create(friend: nil, config: .standard, board: board, rank: rank)
         arena.pendingRoute = (challenger.id, initial.id)
         await arena.sync(initial.id)
         guard case .menu = arena.screen else { Issue.record("Routed in background"); return }
@@ -326,7 +327,7 @@ struct TurnTests {
         let (board, rank) = try await BoardLibrary.shared.prepare(.standard)
         var accepted: TurnSnapshot?
         for id in ["played", "accepted", "invited"] {
-            let plan = MatchPlan(id: id, mode: .friend, config: .standard, board: board, percentile: rank)
+            let plan = MatchPlan(id: id, mode: .friend, config: .standard, board: board, rank: rank)
             let packet = TurnState(plan: plan, host: opponent.id, guest: challenger.id)
             port.snapshot = TurnSnapshot(id: id, opponent: opponent, mine: true, invited: true,
                                          limit: 65_536, data: try packet.packed(limit: 65_536))
@@ -367,7 +368,7 @@ struct TurnTests {
 
     @Test func discardBadReplayButNotResults() async throws {
         let (board, rank) = try await BoardLibrary.shared.prepare(.standard)
-        let plan = MatchPlan(mode: .quick, config: .standard, board: board, percentile: rank)
+        let plan = MatchPlan(mode: .quick, config: .standard, board: board, rank: rank)
         var packet = TurnState(plan: plan, host: challenger.id, guest: nil)
         let score = Performance(start: .now, elapsedMS: 60_000)
         packet.rounds[challenger.id] = SharedRound(result: score)
@@ -392,7 +393,7 @@ struct TurnTests {
         let port = TestTurnPort()
         let turns = Turns(me: challenger, store: store, transport: port)
         let (board, rank) = try await BoardLibrary.shared.prepare(.standard)
-        var plan = MatchPlan(id: port.snapshot.id, mode: .quick, config: .standard, board: board, percentile: rank)
+        var plan = MatchPlan(id: port.snapshot.id, mode: .quick, config: .standard, board: board, rank: rank)
         plan.versions.replay += 1
         var state = TurnState(plan: plan, host: challenger.id, guest: nil)
         await #expect(throws: MatchError.self) { try await state.validate(id: plan.id, me: challenger, opponent: opponent) }

@@ -17,8 +17,8 @@ private func performance(_ n: Int, elapsed: Int = 60_000, forfeit: Bool = false,
 private func game(_ local: Performance, other: Performance? = nil, mode: GameMode = .friend,
                   opponentID: String = "p2", duration: Int = 60, day: Int = 0) throws -> MatchRecord {
     let solo = mode == .solo
-    let config = GameConfig(seconds: duration, minimum: mode == .quick ? .rich : .standard)
-    let plan = MatchPlan(mode: mode, config: config, board: testBoard, percentile: 0.98)
+    let config = GameConfig(seconds: duration, pool: mode == .quick ? .top1000 : .top5000)
+    let plan = MatchPlan(mode: mode, config: config, board: testBoard, rank: 500)
     var record = MatchRecord(plan: plan, me: challenger, opponent: solo ? nil : Player(id: opponentID, name: "Two"))
     try record.begin(at: local.start)
     try record.finish(local)
@@ -85,17 +85,17 @@ struct StatisticsTests {
         let threes = try #require(report.lengths.first)
         #expect(threes.found == 4 && threes.completion == 1 && threes.average == 2)
         #expect(threes.scoreShare == 400.0 / 3_800)
-        #expect(data.performance(filter: MatchFilter(quality: .rich, kind: .friends, delivery: .live)).count == 1)
-        #expect(data.performance(filter: MatchFilter(size: 7, seconds: 30, quality: .exceptional)).count == 0)
+        #expect(data.performance(filter: MatchFilter(rankLimit: .top1000, kind: .friends, delivery: .live)).count == 1)
+        #expect(data.performance(filter: MatchFilter(size: 7, seconds: 30, rankLimit: .top250)).count == 0)
         #expect(data.performance(filter: .standard).count == 0)
         #expect(data.performance(filter: MatchFilter(kind: .solo)).highestScore == 3_600)
     }
 
     @Test func repeatedPracticeAndMixedBoardSizesUseEligibleDenominators() throws {
         let board = Board(key: "AEGHOU", solutions: ["HUG", "AEGHOU"], mask: WordMask([]))
-        let config = GameConfig(size: 6, seconds: 0, minimum: .rich)
+        let config = GameConfig(size: 6, seconds: 0, pool: .top1000)
         func practice() throws -> MatchRecord {
-            let plan = MatchPlan(mode: .solo, config: config, board: board, percentile: 1)
+            let plan = MatchPlan(mode: .solo, config: config, board: board, rank: 1)
             var record = MatchRecord(plan: plan, me: challenger)
             try record.begin(at: epoch)
             try record.finish(performance(1, elapsed: 5_000))
@@ -104,7 +104,7 @@ struct StatisticsTests {
         let first = try practice()
         let data = CareerData([first, first, try practice(), try game(performance(4), mode: .solo)])
         #expect(data.lifetime.games == 3 && data.lifetime.unique == 4)
-        let repeats = data.performance(filter: MatchFilter(size: 6, seconds: 0, quality: .elite, minimum: .rich))
+        let repeats = data.performance(filter: MatchFilter(size: 6, seconds: 0, rankLimit: .top50, pool: .top1000))
         #expect(repeats.count == 2 && repeats.wordCompletion == 0.5)
         let report = data.performance()
         #expect(report.lengths.last?.id == 7 && report.lengths.last?.average == 1)

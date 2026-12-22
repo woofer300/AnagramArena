@@ -105,9 +105,9 @@ struct ResultsView: View {
         .task(id: gettingBoard) {
             guard gettingBoard else { return }
             do {
-                let (board, percentile) = try await BoardLibrary.shared.prepare(plan.config, excluding: plan.key)
+                let (board, rank) = try await BoardLibrary.shared.prepare(plan.config, excluding: plan.key)
                 try Task.checkCancellation()
-                await arena.playAgain(record, board: board, percentile: percentile)
+                await arena.playAgain(record, board: board, rank: rank)
                 gettingBoard = false
             } catch {
                 if !Task.isCancelled {
@@ -231,9 +231,9 @@ struct ResultsView: View {
                         .background { KeyFace(tone: .ivory, radius: 10, depth: 3) }
                 }
             }
-            Text("\(plan.config.size) letters \u{00b7} \(plan.config.duration) \u{00b7} \(plan.config.minimum.preset)")
+            Text("\(plan.config.size) letters \u{00b7} \(plan.config.duration) \u{00b7} \(plan.config.pool.title)")
                 .font(.arenaBold(16))
-            Text("\(plan.quality.title) board \u{00b7} \(record.date.formatted(date: .abbreviated, time: .shortened))")
+            Text("\(plan.rankLabel) \u{00b7} \(record.date.formatted(date: .abbreviated, time: .shortened))")
                 .font(.arena(14)).foregroundStyle(Ink.secondary)
         }
     }
@@ -336,7 +336,7 @@ struct ResultsView: View {
             }
             if playable && plan.mode == .solo && plan.versions == .current {
                 Button {
-                    arena.confirm(Setup(mode: .solo), config: plan.config, board: result.board, percentile: plan.percentile)
+                    arena.confirm(Setup(mode: .solo), config: plan.config, board: result.board, rank: plan.rank)
                 } label: {
                     Label("Practice this board", systemImage: "arrow.counterclockwise").font(.arenaBold(16))
                 }

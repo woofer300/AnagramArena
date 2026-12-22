@@ -106,7 +106,7 @@ private struct ChallengePair {
 
     func send(_ config: GameConfig = .standard) async throws -> String {
         let (board, rank) = try await BoardLibrary.shared.prepare(config)
-        let record = try await host.create(friend: opponent, config: config, board: board, percentile: rank)
+        let record = try await host.create(friend: opponent, config: config, board: board, rank: rank)
         #expect(record.phase == .ready && !record.canDecline && record.challenge != nil)
         return record.id
     }
@@ -161,7 +161,7 @@ private struct ChallengePair {
 struct IndependentTurnTests {
     @Test func hostCanSubmitAndLeaveBeforeAcceptance() async throws {
         let pair = try ChallengePair()
-        let id = try await pair.send(GameConfig(size: 6, seconds: 37, minimum: .elite))
+        let id = try await pair.send(GameConfig(size: 6, seconds: 37, pool: .top50))
         let second = try await pair.send()
         #expect(id != second && pair.a.writes == [.pass, .pass])
         let wire = try MatchWire.decode(TurnState.self, from: #require(pair.a.service.matches[id]?.data))

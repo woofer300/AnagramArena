@@ -79,7 +79,7 @@ final class MatchStore {
 
     static func open(inMemory: Bool = false) throws -> ModelContainer {
         let schema = Schema([MatchEntry.self, MatchPayload.self])
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory, cloudKitDatabase: .none)
+        let config = ModelConfiguration("RankedBoards", schema: schema, isStoredInMemoryOnly: inMemory, cloudKitDatabase: .none)
         return try ModelContainer(for: schema, configurations: [config])
     }
 

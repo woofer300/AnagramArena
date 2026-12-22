@@ -166,7 +166,7 @@ struct FilterSheet: View {
                     if performance {
                         FilterChoice(title: "Players", choices: MatchFilter.Kind.allCases, value: $filter.kind) { $0.rawValue }
                         FilterChoice(title: "Play style", choices: MatchFilter.Delivery.allCases, value: $filter.delivery) { $0.rawValue }
-                        FilterChoice(title: "Selected minimum", choices: Quality.presets, value: $filter.minimum) { $0.preset }
+                        FilterChoice(title: "Board pool", choices: BoardPool.allCases, value: $filter.pool) { $0.title }
                     } else {
                         HStack {
                             Image(systemName: "magnifyingglass")
@@ -188,7 +188,7 @@ struct FilterSheet: View {
                     ArenaRule()
                     FilterChoice(title: "Board size", choices: Array(GameConfig.sizes), value: $filter.size) { "\($0) letters" }
                     FilterChoice(title: "Duration", choices: durations, value: $filter.seconds) { $0 == 0 ? "Untimed" : "\($0)s" }
-                    FilterChoice(title: "Actual quality", choices: Quality.presets, value: $filter.quality) { $0.title }
+                    FilterChoice(title: "Board rank", choices: Array(BoardPool.allCases.dropFirst()), value: $filter.rankLimit) { $0.title }
                     if performance {
                         ArenaRule()
                         filterToggle("Date range", isOn: $customDates)

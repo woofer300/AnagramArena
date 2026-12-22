@@ -19,15 +19,15 @@ nonisolated struct MatchFilter: Equatable, Sendable {
     var search = ""
     var size: Int?
     var seconds: Int?
-    var quality: Quality?
+    var rankLimit: BoardPool?
     var outcome: Result?
     var kind: Kind?
     var delivery: Delivery?
-    var minimum: Quality?
+    var pool: BoardPool?
     var interval: DateInterval?
 
     static let standard = MatchFilter(size: GameConfig.standard.size, seconds: GameConfig.standard.seconds,
-                                      minimum: GameConfig.standard.minimum)
+                                      pool: GameConfig.standard.pool)
 
     func includes(_ record: MatchRecord) -> Bool {
         let plan = record.plan
@@ -38,8 +38,8 @@ nonisolated struct MatchFilter: Equatable, Sendable {
            record.opponent?.name.localizedCaseInsensitiveContains(search) != true { return false }
         if let size, plan.config.size != size { return false }
         if let seconds, plan.config.seconds != seconds { return false }
-        if let quality, plan.quality.category != quality.category { return false }
-        if let minimum, plan.config.minimum.category != minimum.category { return false }
+        if let rankLimit, !rankLimit.includes(rank: plan.rank) { return false }
+        if let pool, plan.config.pool != pool { return false }
         let date = record.local?.finish ?? record.date
         if let interval, date < interval.start || date >= interval.end { return false }
         if let kind, kind != (plan.mode.isFriend ? .friends : plan.mode == .quick ? .online : .solo) { return false }

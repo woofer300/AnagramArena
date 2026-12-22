@@ -69,18 +69,17 @@ nonisolated struct BoardIndex: Sendable {
         return low..<entries.count
     }
 
-    // The highest rank in a tie belongs to every board with that score.
-    func percentile(of score: Int) -> Double {
-        let last = eligibleRange(minimum: score + 1).lowerBound - 1
-        return entries.count == 1 ? 1 : Double(last) / Double(entries.count - 1)
+    // Ties share a rank: only strictly higher scores count ahead of this board.
+    func rank(of score: Int) -> Int {
+        entries.count - eligibleRange(minimum: score + 1).lowerBound + 1
     }
 
-    func eligible(_ preset: Quality) -> Range<Int> {
-        let rank = ((entries.count - 1) * preset.perMille + 999) / 1000
-        return eligibleRange(minimum: entries[rank].score)
+    func eligible(_ pool: BoardPool) -> Range<Int> {
+        guard pool != .all, entries.count > pool.rawValue else { return entries.indices }
+        return eligibleRange(minimum: entries[entries.count - pool.rawValue].score)
     }
 
-    func pick(_ preset: Quality, excluding previous: String? = nil) -> Entry {
+    func pick(_ preset: BoardPool, excluding previous: String? = nil) -> Entry {
         let range = eligible(preset)
         let index = Int.random(in: range)
         guard entries[index].key == previous, range.count > 1 else { return entries[index] }

@@ -265,9 +265,9 @@ struct ReplayTests {
         #expect(try store.records(active: false, offset: 1, limit: 1).map(\.id) == [other.record.id])
         #expect(try store.records(active: false, opponent: opponent.id).map(\.id) == [first.record.id])
         var filter = MatchFilter(bookmarked: true, mode: .friend, opponentID: opponent.id, size: 7, seconds: 60,
-                                 quality: .rich, outcome: .win)
+                                 rankLimit: .top1000, outcome: .win)
         #expect(records.filter(filter.includes).map(\.id) == [first.record.id])
-        filter.quality = .elite
+        filter.rankLimit = .top50
         #expect(records.filter(filter.includes).isEmpty)
     }
 

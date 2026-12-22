@@ -177,7 +177,7 @@ struct LiveLobby: View {
 
 struct OnlineView: View {
     @Environment(Arena.self) private var arena
-    @State private var prepared: (Board, Double)?
+    @State private var prepared: (Board, Int)?
     @State private var error: String?
     @State private var retry = 0
 
@@ -204,7 +204,7 @@ struct OnlineView: View {
                     Button("Try again") { retry += 1 }
                 } else if let prepared {
                     Button("Join match") {
-                        arena.confirm(Setup(mode: .quick), config: .standard, board: prepared.0, percentile: prepared.1)
+                        arena.confirm(Setup(mode: .quick), config: .standard, board: prepared.0, rank: prepared.1)
                     }
                     .buttonStyle(KeyStyle()).padding(.top, 16)
                     Button("Cancel", action: arena.home).font(.arenaBold(17)).frame(height: 44)
@@ -273,7 +273,7 @@ struct TurnView: View {
                     .font(.arenaBold(28)).minimumScaleFactor(0.75)
                 Text("\(plan.config.size) letters  \u{00b7}  \(plan.config.duration)  \u{00b7}  \(plan.preview)")
                     .font(.arenaBold(19)).foregroundStyle(Ink.lime)
-                Text("\(plan.config.minimum.preset)  \u{00b7}  \(plan.created.formatted(date: .abbreviated, time: .standard))")
+                Text("\(plan.config.pool.title)  \u{00b7}  \(plan.created.formatted(date: .abbreviated, time: .standard))")
                     .font(.arena(15)).foregroundStyle(Ink.secondary)
                     .lineLimit(1).minimumScaleFactor(0.8)
                 VStack(spacing: 6) {

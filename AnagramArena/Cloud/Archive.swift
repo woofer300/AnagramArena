@@ -7,7 +7,7 @@ nonisolated struct CloudOwner: Hashable, Sendable {
 
     // Explicitly include the iCloud account as well as the Game Center ID.
     // A request prepared before an account change can't target the new zone.
-    var zone: String { "Arena2-" + Self.key(account + "\n" + player) }
+    var zone: String { "ArenaPools-" + Self.key(account + "\n" + player) }
 
     static func key(_ value: String) -> String {
         SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
@@ -24,7 +24,6 @@ nonisolated struct PreferenceState: Codable, Equatable, Sendable {
 
     mutating func migrateSetup() {
         if solo.size == 8 { solo.size = GameConfig.standard.size }
-        solo.minimum = solo.minimum.preference
     }
 
     func merging(server: Self) -> Self {

@@ -56,7 +56,7 @@ final class Turns {
         }
     }
 
-    func create(friend: Player?, config: GameConfig, board: Board, percentile: Double,
+    func create(friend: Player?, config: GameConfig, board: Board, rank: Int,
                 rematchID: String? = nil) async throws -> MatchRecord {
         let mode: GameMode = friend == nil ? .quick : .friend
         guard config.valid(for: mode) else { throw MatchError.invalid }
@@ -88,7 +88,7 @@ final class Turns {
         guard snapshot.mine, !snapshot.ended,
               friend == nil || snapshot.opponent == nil || snapshot.opponent?.id == friend?.id
         else { throw MatchError.invalid }
-        let plan = MatchPlan(id: snapshot.id, mode: mode, config: config, board: board, percentile: percentile)
+        let plan = MatchPlan(id: snapshot.id, mode: mode, config: config, board: board, rank: rank)
         var record = MatchRecord(plan: plan, me: me, opponent: friend ?? snapshot.opponent, phase: .sending)
         record.hostID = me.id
         record.challenge = challenge

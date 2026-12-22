@@ -8,61 +8,46 @@ let opponent = Player(id: "p2", name: "Two")
 
 func testMatch(_ mode: GameMode = .friend, phase: MatchPhase = .ready,
                config: GameConfig = .standard) -> SavedMatch {
-    let plan = MatchPlan(mode: mode, config: config, board: testBoard, percentile: 0.98)
+    let plan = MatchPlan(mode: mode, config: config, board: testBoard, rank: 500)
     let record = MatchRecord(plan: plan, me: challenger, opponent: mode == .solo ? nil : opponent, phase: phase)
     return SavedMatch(record: record, detail: MatchDetail(solutions: testBoard.solutions))
 }
 
 struct MatchTests {
     @Test func presetsIncludeTiesAndClassifyByActualScore() throws {
-        var scores = Array(0...1000)
-        scores[969] = 970
-        scores[998] = 999
+        var scores = Array(0...5000)
+        scores[4750] = 4751
+        scores[4950] = 4951
         let index = BoardIndex(entries: scores.enumerated().map { .init(score: $0.element, key: "\($0.offset)") })
-        #expect(Quality.presets.map { index.eligible($0).lowerBound } == [0, 900, 969, 990, 998])
-        #expect(Quality.presets.map(\.range) == ["Top 100%", "Top 10%", "Top 3%", "Top 1%", "Top 0.1%"])
-        #expect(index.percentile(of: scores[969]) == 0.97)
-        #expect([899, 900, 968, 969, 989, 990, 997, 998, 1000].map {
-            Quality.sparse.grade(at: index.percentile(of: scores[$0]))
-        } == [.sparse, .standard, .standard, .rich, .rich, .exceptional, .exceptional, .elite, .elite])
-        #expect(GameConfig.standard == GameConfig(size: 7, seconds: 60, minimum: .rich))
+        #expect(BoardPool.allCases.map { index.eligible($0).lowerBound } == [0, 1, 4001, 4750, 4950])
+        #expect(index.rank(of: 4951) == 50)
+        #expect(index.rank(of: 4949) == 52)
+        #expect(GameConfig.standard == GameConfig(size: 7, seconds: 60, pool: .top1000))
         #expect(GameMode.allCases.allSatisfy(GameConfig.standard.valid))
         #expect(!GameConfig(seconds: 0).valid(for: .live))
         #expect(!GameConfig(size: 6).valid(for: .quick))
-        #expect(!GameConfig(minimum: .elite).valid(for: .quick))
-        #expect(!GameConfig(minimum: .exceptional).valid(for: .quick))
+        #expect(!GameConfig(pool: .top50).valid(for: .quick))
+        #expect(!GameConfig(pool: .top250).valid(for: .quick))
         #expect(!GameConfig(seconds: 90).valid(for: .quick))
     }
 
-    @Test func originalConfigurationsKeepTheirScale() throws {
-        for (code, threshold) in zip([0, 50, 85, 97, 99], [0.0, 0.5, 0.85, 0.97, 0.99]) {
-            let json = Data("{\"size\":7,\"seconds\":60,\"minimum\":\(code)}".utf8)
-            let config = try JSONDecoder().decode(GameConfig.self, from: json)
-            #expect(config.minimum.threshold == threshold)
-            #expect(config.minimum.grade(at: 0.98) == .oldExceptional)
-            #expect(config.minimum.grade(at: threshold) == config.minimum)
-            #expect(config.valid(for: .quick) == (code == 97))
-            let encoded = try JSONEncoder().encode(config)
-            #expect(try JSONDecoder().decode([String: Int].self, from: encoded)["minimum"] == code)
-        }
-        let old = testMatch(.solo, config: GameConfig(minimum: .oldExceptional)).record
-        let current = testMatch(.solo).record
-        #expect(old.plan.config.minimum.preset == "Exceptional+")
-        #expect(old.plan.quality.title == "Exceptional")
-        #expect(MatchFilter(quality: .exceptional, minimum: .exceptional).includes(old))
-        #expect(!MatchFilter(quality: .rich).includes(old))
-        #expect(!MatchFilter.standard.includes(old) && MatchFilter.standard.includes(current))
-        #expect(throws: MatchError.invalid) { try testMatch(config: GameConfig(minimum: .exceptional)).record.plan.checkShape() }
+    @Test func selectedPoolAndActualRankAreIndependent() throws {
+        let record = testMatch(.solo).record
+        #expect(MatchFilter.standard.includes(record))
+        #expect(MatchFilter(rankLimit: .top1000).includes(record))
+        #expect(!MatchFilter(rankLimit: .top250).includes(record))
+        #expect(!MatchFilter(pool: .top5000).includes(record))
+        #expect(throws: MatchError.invalid) { try testMatch(config: GameConfig(pool: .top250)).record.plan.checkShape() }
     }
 
     @Test(arguments: [6, 7])
     func identicalBoardsAndRules(size: Int) async throws {
         let config = GameConfig(size: size)
-        let (board, percentile) = try await BoardLibrary.shared.prepare(config)
-        let plan = MatchPlan(mode: .friend, config: config, board: board, percentile: percentile)
+        let (board, rank) = try await BoardLibrary.shared.prepare(config)
+        let plan = MatchPlan(mode: .friend, config: config, board: board, rank: rank)
         let incoming = try JSONDecoder().decode(MatchPlan.self, from: JSONEncoder().encode(plan))
         let other = try await BoardLibrary.shared.validate(incoming)
-        #expect(plan.quality.threshold >= 0.97)
+        #expect((1...1000).contains(plan.rank))
         #expect(other.letters == board.letters && incoming.homes == plan.homes)
         #expect(other.solutions == board.solutions && other.maximum == board.maximum)
         var a = Round(board: board, seconds: 60, homes: plan.homes)
