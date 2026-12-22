@@ -16,6 +16,7 @@ struct SetupView: View {
 
     @State private var prepared: (request: BoardRequest, board: Board, rank: Int)?
     @State private var failed = false
+    @State private var slowRequest: BoardRequest?
     @State private var showCustomTime = false
 
     private let presets = [30, 60, 90, 120]
@@ -154,7 +155,9 @@ struct SetupView: View {
     }
 
     private func startArea(compact: Bool) -> some View {
-        VStack(spacing: compact ? 10 : 15) {
+        let unavailable = setup.mode.isAsync && (arena.finding || arena.turns == nil)
+        let loading = board == nil && slowRequest == request
+        return VStack(spacing: compact ? 10 : 15) {
             if failed {
                 Text("Could not load the board").font(.arenaBold(16)).foregroundStyle(Ink.secondary)
             } else if setup.mode == .friend {
@@ -170,16 +173,20 @@ struct SetupView: View {
                     }
                 } label: {
                     HStack(spacing: 11) {
-                        if board == nil {
-                            ProgressView().tint(Ink.deep)
-                        } else {
-                            Image(systemName: "play.fill").font(.system(size: 19))
-                        }
+                        Image(systemName: "play.fill").font(.system(size: 19))
+                            .opacity(loading ? 0 : 1)
+                            .overlay { if loading { ProgressView().controlSize(.small).tint(Ink.deep) } }
                         Text(setup.mode == .solo ? "Start" : "Send invitation").font(.arenaBold(24))
                     }
                 }
-                .buttonStyle(KeyStyle(height: compact ? 60 : 68))
-                .disabled(board == nil || (setup.mode.isAsync && (arena.finding || arena.turns == nil)))
+                .buttonStyle(KeyStyle(height: compact ? 60 : 68, deferDimming: !loading && !unavailable && board == nil))
+                .disabled(board == nil || unavailable)
+                .task(id: request) { [request] in
+                    slowRequest = nil
+                    guard board == nil else { return }
+                    do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+                    if board == nil { slowRequest = request }
+                }
                 .accessibilityIdentifier("start")
             }
         }

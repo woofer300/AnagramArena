@@ -116,9 +116,10 @@ struct KeyStyle: ButtonStyle {
     var height: CGFloat = 64
     var radius: CGFloat = 19
     var depth: CGFloat = 5
+    var deferDimming = false
 
     func makeBody(configuration: Configuration) -> some View {
-        let color = isEnabled ? tone : .disabled
+        let color = isEnabled || deferDimming ? tone : .disabled
         let press = configuration.isPressed ? depth * 0.65 : 0
         configuration.label
             .font(.arenaBold(23))
