@@ -237,8 +237,8 @@ private struct TutorialCompletion: View {
 
     private var boardPools: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Board pool").font(.arenaBold(22))
-            Text("Boards are ranked by maximum score, not difficulty. Choose a larger pool for variety or a smaller one for richer boards.")
+            Text("Board selection").font(.arenaBold(22))
+            Text("Boards are ranked by maximum possible score. Choose Top 1,000 to play a random board from the 1,000 highest scores, including ties.")
                 .font(.arena(16)).foregroundStyle(Ink.secondary)
             VStack(spacing: 0) {
                 ForEach(BoardPool.allCases, id: \.self) { pool in
@@ -247,8 +247,6 @@ private struct TutorialCompletion: View {
                         Text(pool.title).font(.arenaBold(17))
                         Spacer()
                         if standard { Text("Default").font(.arenaBold(15)) }
-                        else if pool == .all { Text("Most variety").font(.arena(15)).foregroundStyle(Ink.secondary) }
-                        else if pool == .top50 { Text("Richest boards").font(.arena(15)).foregroundStyle(Ink.secondary) }
                     }
                     .foregroundStyle(standard ? Ink.lime : Ink.ivory)
                     .frame(height: 38)

@@ -213,11 +213,16 @@ private struct PoolSlider: View {
     private let stops = BoardPool.allCases
     private let radius: CGFloat = 16
     private var index: Int { stops.firstIndex(of: selection) ?? 0 }
+    private var explanation: String {
+        selection == .all
+            ? "Randomly chosen from all boards with at least one full-length word."
+            : "Randomly chosen from the \(selection.label) highest-scoring boards, including ties."
+    }
 
     var body: some View {
         VStack(spacing: 4) {
             HStack(spacing: 8) {
-                Text("Board pool")
+                Text("Board selection")
                 Spacer(minLength: 0)
                 Text(selection.title)
                     .font(.numerals(19))
@@ -273,9 +278,9 @@ private struct PoolSlider: View {
             .frame(height: 64)
             .accessibilityElement(children: .ignore)
             .accessibilityIdentifier("poolSlider")
-            .accessibilityLabel("Board pool")
+            .accessibilityLabel("Board selection")
             .accessibilityValue(selection.title)
-            .accessibilityHint("Smaller pools favor boards with higher maximum scores.")
+            .accessibilityHint(explanation)
             .accessibilityAdjustableAction { direction in
                 switch direction {
                 case .increment: select(index + 1)
@@ -283,14 +288,13 @@ private struct PoolSlider: View {
                 @unknown default: break
                 }
             }
-            HStack {
-                Text("More variety")
-                Spacer()
-                Text("Richer boards")
-            }
-            .font(.arena(14))
-            .foregroundStyle(Ink.secondary)
-            .accessibilityHidden(true)
+            Text(explanation)
+                .font(.arena(15))
+                .foregroundStyle(Ink.secondary)
+                .multilineTextAlignment(.center)
+                .lineLimit(2, reservesSpace: true)
+                .minimumScaleFactor(0.85)
+                .padding(.top, 3)
         }
     }
 
