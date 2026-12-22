@@ -24,7 +24,7 @@ final class AnagramArenaUITests: XCTestCase {
         if app.buttons["home"].exists { app.buttons["home"].tap() }
         XCTAssertTrue(app.buttons["solo"].waitForExistence(timeout: 10))
         app.buttons["solo"].tap()
-        XCTAssertTrue(app.staticTexts["boardPreview"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["start"].wait(for: \.isEnabled, toEqual: true, timeout: 10))
     }
 
     private func snapshot(_ name: String) {
@@ -226,7 +226,7 @@ final class AnagramArenaUITests: XCTestCase {
     func testCustomTimedRound() {
         launch(["-letters", "7", "-pool", "1000", "-seconds", "60", "-sound", "YES"])
         let buttons = app.buttons
-        let preview = app.staticTexts["boardPreview"].label
+        let poolLabel = app.staticTexts["threshold"].label
         buttons["time.60"].tap()
         buttons["time.custom"].tap()
         let field = app.textFields["secondsInput"]
@@ -236,7 +236,7 @@ final class AnagramArenaUITests: XCTestCase {
         field.typeText("5")
         snapshot("Custom time")
         buttons["setTime"].tap()
-        XCTAssertEqual(app.staticTexts["boardPreview"].label, preview)
+        XCTAssertEqual(app.staticTexts["threshold"].label, poolLabel)
         snapshot("Seven-letter setup")
         buttons["start"].tap()
         XCTAssertTrue(bank(6).waitForExistence(timeout: 2))
@@ -282,15 +282,15 @@ final class AnagramArenaUITests: XCTestCase {
         let haptics = buttons["haptics"]
         let originalSound = try XCTUnwrap(sound.value as? String)
         let originalHaptics = try XCTUnwrap(haptics.value as? String)
-        let preview = app.staticTexts["boardPreview"]
-        let initial = preview.label
+        let poolLabel = app.staticTexts["threshold"]
+        let initial = poolLabel.label
         sound.tap()
         XCTAssertNotEqual(sound.value as? String, originalSound)
         XCTAssertEqual(haptics.value as? String, originalHaptics)
         haptics.tap()
         XCTAssertNotEqual(haptics.value as? String, originalHaptics)
         buttons["time.90"].tap()
-        XCTAssertEqual(preview.label, initial)
+        XCTAssertEqual(poolLabel.label, initial)
 
         let slider = app.descendants(matching: .any)["poolSlider"]
         func point(_ fraction: CGFloat) -> XCUICoordinate {
@@ -300,11 +300,11 @@ final class AnagramArenaUITests: XCTestCase {
                                   (0.5, "Top 1,000"), (0.75, "Top 250")] {
             point(position).tap()
             XCTAssertEqual(slider.value as? String, value)
-            XCTAssertTrue(preview.waitForExistence(timeout: 5))
+            XCTAssertTrue(buttons["start"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
         }
-        let sameStop = preview.label
+        let sameStop = poolLabel.label
         point(0.71).tap()
-        XCTAssertEqual(preview.label, sameStop)
+        XCTAssertEqual(poolLabel.label, sameStop)
         point(0.73).press(forDuration: 0.1, thenDragTo: point(0.04))
         XCTAssertEqual(slider.value as? String, "All boards")
         point(0.04).press(forDuration: 0.1, thenDragTo: point(0.96))
@@ -312,7 +312,7 @@ final class AnagramArenaUITests: XCTestCase {
         XCTAssertFalse(buttons["size.8"].exists)
         for size in [7, 6] {
             buttons["size.\(size)"].tap()
-            XCTAssertTrue(preview.waitForExistence(timeout: 5))
+            XCTAssertTrue(buttons["start"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
             XCTAssertEqual(app.staticTexts["threshold"].label, "Top 50")
         }
         snapshot("Top 50 setup")
@@ -330,7 +330,7 @@ final class AnagramArenaUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["threshold"].label, "All boards")
         point(0.5).tap()
         XCTAssertEqual(slider.value as? String, "Top 1,000")
-        XCTAssertTrue(preview.waitForExistence(timeout: 4))
+        XCTAssertTrue(buttons["start"].wait(for: \.isEnabled, toEqual: true, timeout: 4))
         snapshot("Default setup")
         XCTAssertFalse(buttons["How to play"].exists)
     }

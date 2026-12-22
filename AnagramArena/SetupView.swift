@@ -155,23 +155,11 @@ struct SetupView: View {
 
     private func startArea(compact: Bool) -> some View {
         VStack(spacing: compact ? 10 : 15) {
-            HStack(spacing: 8) {
-                if let board {
-                    Image(systemName: "trophy.fill").foregroundStyle(Ink.lime)
-                    Text(board.preview).accessibilityIdentifier("boardPreview")
-                    if setup.mode == .friend {
-                        Text("\u{00b7}  iCloud required").font(.arena(15))
-                    }
-                } else if failed {
-                    Text("Could not load the board")
-                } else {
-                    ProgressView().controlSize(.small)
-                    Text("Preparing board")
-                }
+            if failed {
+                Text("Could not load the board").font(.arenaBold(16)).foregroundStyle(Ink.secondary)
+            } else if setup.mode == .friend {
+                Text("iCloud required").font(.arena(15)).foregroundStyle(Ink.secondary)
             }
-            .font(.arenaBold(16))
-            .foregroundStyle(Ink.secondary)
-            .frame(height: 23)
             if failed {
                 Button("Try again") { Task { await prepare(request) } }
                     .buttonStyle(KeyStyle(height: compact ? 60 : 68))
@@ -182,7 +170,11 @@ struct SetupView: View {
                     }
                 } label: {
                     HStack(spacing: 11) {
-                        Image(systemName: "play.fill").font(.system(size: 19))
+                        if board == nil {
+                            ProgressView().tint(Ink.deep)
+                        } else {
+                            Image(systemName: "play.fill").font(.system(size: 19))
+                        }
                         Text(setup.mode == .solo ? "Start" : "Send invitation").font(.arenaBold(24))
                     }
                 }
@@ -216,7 +208,7 @@ private struct PoolSlider: View {
     private var explanation: String {
         selection == .all
             ? "Randomly chosen from all boards with at least one full-length word."
-            : "Randomly chosen from the \(selection.label) highest-scoring boards, including ties."
+            : "Randomly chosen from the \(selection.label) highest-scoring boards."
     }
 
     var body: some View {

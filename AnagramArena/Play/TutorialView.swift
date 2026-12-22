@@ -238,7 +238,7 @@ private struct TutorialCompletion: View {
     private var boardPools: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Board selection").font(.arenaBold(22))
-            Text("Boards are ranked by maximum possible score. Choose Top 1,000 to play a random board from the 1,000 highest scores, including ties.")
+            Text("Boards are ranked by maximum possible score. Top 1,000 picks a board at random from the 1,000 highest-scoring boards.")
                 .font(.arena(16)).foregroundStyle(Ink.secondary)
             VStack(spacing: 0) {
                 ForEach(BoardPool.allCases, id: \.self) { pool in

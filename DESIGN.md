@@ -85,7 +85,7 @@ not emoji or a second display font.
 - **KeyTone** pairs `.dark` with ivory text, `.ivory` and `.lime` with deep text, and `.disabled` with a gray face and gray text. An ivory setup choice means selected; in play, ivory means available and lime means selected.
 - **KeyStyle** defaults to a 64 pt high lime key, radius 19, depth 5, bold 23 label. A press moves the label and face down by 65% of the depth without moving adjacent controls. Setup choices use radius 14 and depth 3. Submit and tiles use `KeyFace` with stationary `TapTarget`s instead of a release-driven button press.
 - **IconKey** places an 18 pt semibold symbol in a 40 pt translucent deep circle with a fine white rim and a 44 pt square hit area. Off states change both symbol and color. Keep accessible names, On/Off values and selected traits on choices.
-- **Board selection** shows the selected pool in lime opposite the heading. Center All, 5,000, 1,000, 250 and 50 below their stops and highlight the selection. Reserve two centered lines under the scale for a dynamic explanation of random selection and cutoff ties. Top 1,000 is the default.
+- **Board selection** shows the selected pool in lime opposite the heading. Center All, 5,000, 1,000, 250 and 50 below their stops and highlight the selection. Reserve two centered lines under the scale for a dynamic explanation of random selection. Top 1,000 is the default.
 
 ## Layout and spacing
 
@@ -117,7 +117,7 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 - In setup, Back sits at top left; sound and haptics sit at top right. Center the wordmark at 60% / 48% of W with the mode just below. For friend matches give the nickname its own mint line below the mode.
 - Stack Letters, Time limit and Board selection with 20 / 12 pt gaps. Options are 55 / 49 high with a 9 pt gap between the equal-width 6 and 7 keys and 7 pt gaps for times. The solo infinity choice changes the title to Untimed practice. Custom changes from mint to lime and shows the selected seconds when active.
 - Give the slider a full-width 64 pt hit area. Inset the 6 pt track by 16 pt and mark each stop with an 11 pt ring. Fill through the selected stop in lime. Use a 32 pt ivory `KeyFace` thumb with three grip lines, so position is legible without color. Taps and drags snap at the midpoint between ticks. Animate only the track and thumb for 180 ms unless Reduce Motion is on. Announce the selected pool as one adjustable control.
-- Reserve a 23 pt line above the 68 / 60 pt Start key. Show a spinner and disable Start during preparation, then show a lime trophy and the rounded maximum, never the letters. A load error replaces Start with Try again.
+- Show a spinner inside the disabled 68 / 60 pt Start key during preparation. Omit the trophy and score estimate from slider screens. Keep the iCloud reminder for friend challenges. A load error replaces Start with Try again.
 - Custom time uses a surface sheet with a 268 pt detent, drag handle, 24 pt side insets and 18 pt gaps. Focus the number pad in a deep, radius-14 field. Set time stays disabled until the entry is a positive whole number. The setup behind it stays still.
 
 ### [Play](AnagramArena/Play/PlayView.swift) and [tile board](AnagramArena/Play/TileBoard.swift)
@@ -226,8 +226,8 @@ Use the PNG attachments from [AnagramArenaUITests](AnagramArenaUITests/AnagramAr
 `testSkipAndReplayTutorialFromSettings()` for Home and How to Play,
 `testPreferencesAndBoardConstraints()` for setup settings, `testCustomTimedRound()`
 for custom time, timed play and expiry, and `testPracticeAnswersAndReplay()` for selection,
-feedback, Answers and scored results. Capture default setup after the trophy
-appears. For an empty result, finish a round without scoring. Keep the full
+feedback, Answers and scored results. Capture default setup once Start is
+enabled. For an empty result, finish a round without scoring. Keep the full
 portrait frame, use the existing filenames and keep documentation images out
 of the app bundle.
 
