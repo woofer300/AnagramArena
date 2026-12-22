@@ -87,7 +87,7 @@ Use Swift and SwiftUI. Keep game logic independent of rendering. Preserve the ex
 
 Design an original, polished portrait iPhone game. Aim for a modern competitive feel with crisp dimensional tiles, excellent contrast, a restrained palette and clear type hierarchy. Choose a coherent visual style. Avoid faux wood, paper textures, busy backgrounds, decorative avatars and unnecessary panels. Use these spatial relationships as functional requirements.
 
-- Top safe area: X followed by shuffle at upper left, a steady, readable MM:SS timer at upper right. Make untimed mode clear.
+- Top safe area: Shuffle at upper left, a steady, readable MM:SS timer centered, and X at upper right. Make untimed mode clear.
 - Upper middle: a prominent score with a smaller count of unique words found. Use stable-width numerals. No running word list.
 - Lower half: a wide, centered Submit button immediately above two closely spaced, aligned horizontal rows. The upper row is the word being built, with one visible slot per board letter. The lower row is the bank. Both rows span nearly the full width, with matching column centers. Keep them comfortably above the home indicator and within thumb reach.
 - Fit all 6 or 7 tiles in one row on compact and large iPhones. Prioritize generous hit areas, tight spacing and legibility. Keep controls stationary throughout play. No scrolling or keyboard in gameplay.

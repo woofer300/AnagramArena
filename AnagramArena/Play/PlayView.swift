@@ -91,21 +91,6 @@ struct PlayView: View {
 
     private func topBar(target: Tutorial.Target?, narrow: Bool) -> some View {
         HStack(spacing: narrow ? 6 : 10) {
-            if guide == nil {
-                Button {
-                    if session.secondsLeft == nil { send(.finishPractice) }
-                    else { confirming = true }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(Ink.secondary)
-                        .frame(width: 44, height: 48)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(mode == .solo ? "End round" : "Forfeit")
-                .accessibilityIdentifier(mode == .solo ? "finish" : "forfeit")
-            }
             Button { send(.shuffle) } label: {
                 Image(systemName: "shuffle")
                     .font(.system(size: 23, weight: .bold))
@@ -144,6 +129,22 @@ struct PlayView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                     .foregroundStyle(Ink.mint)
+            }
+            if guide == nil {
+                Spacer(minLength: 0)
+                Button {
+                    if session.secondsLeft == nil { send(.finishPractice) }
+                    else { confirming = true }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(Ink.secondary)
+                        .frame(width: 58, height: 48)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(mode == .solo ? "End round" : "Forfeit")
+                .accessibilityIdentifier(mode == .solo ? "finish" : "forfeit")
             }
         }
         .frame(height: 48)

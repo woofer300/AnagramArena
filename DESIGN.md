@@ -122,7 +122,7 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 
 ### [Play](AnagramArena/Play/PlayView.swift) and [tile board](AnagramArena/Play/TileBoard.swift)
 
-The 48 pt top bar starts with a secondary X (44 pt target) then Shuffle (58 wide), with a right-aligned `MM:SS` clock.
+The 48 pt top bar centers the `MM:SS` clock between equal 58 pt targets: Shuffle on the left and a secondary X on the right.
 Practice replaces the clock with a mint infinity label. X finishes practice directly.
 Center the score and count between flexible spacers with `min(120, 0.13 * H)`
 extra space above Submit. No keyboard, scrolling, running word list or shifting controls.
