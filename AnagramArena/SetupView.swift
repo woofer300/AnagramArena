@@ -216,7 +216,9 @@ private struct PoolSlider: View {
             HStack(spacing: 8) {
                 Text("Board selection")
                 Spacer(minLength: 0)
+                // Replace both labels so new strings never draw at the previous stop's origin.
                 Text(selection.title)
+                    .id(selection)
                     .font(.numerals(19))
                     .foregroundStyle(Ink.lime)
                     .accessibilityIdentifier("threshold")
@@ -281,6 +283,7 @@ private struct PoolSlider: View {
                 }
             }
             Text(explanation)
+                .id(selection)
                 .font(.arena(15))
                 .foregroundStyle(Ink.secondary)
                 .multilineTextAlignment(.center)
