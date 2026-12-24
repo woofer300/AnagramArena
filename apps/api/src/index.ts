@@ -7,8 +7,11 @@ import { history } from "./archive";
 import { auth } from "./auth";
 import { friends } from "./friends";
 import type { ArenaEnv, Bindings } from "./http";
+import { upgrade } from "./live";
 import { games } from "./matches";
 import { deliver, registrations } from "./push";
+
+export { LiveRoom } from "./live";
 
 const app = new Hono<ArenaEnv>().basePath("/v1");
 app.onError((error, c) => {
@@ -32,6 +35,7 @@ app.use("*", async (c, next) => {
 app.route("/archive", history);
 app.route("/", friends);
 app.route("/devices", registrations);
+app.get("/matches/:id/live", upgrade);
 app.route("/matches", games);
 
 export default {

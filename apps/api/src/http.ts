@@ -10,6 +10,7 @@ export type Bindings = {
   APPLE_KEY_ID?: string;
   APPLE_PRIVATE_KEY?: string;
   SOCIAL_LIMIT: RateLimit;
+  ROOMS: DurableObjectNamespace;
   APNS_KEY_ID?: string;
   APNS_PRIVATE_KEY?: string;
   APNS_ENVIRONMENT: "sandbox" | "production";

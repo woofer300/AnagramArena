@@ -129,6 +129,9 @@ for (const action of ["accept", "decline"] as const) {
     ]);
     const saved = await current(c);
     if (Boolean(saved.declined) !== (action === "decline")) fail(409, "This game already started.");
+    if (saved.mode === "live" && saved.declined) {
+      await c.env.ROOMS.getByName(game.id).fetch("https://room/cancel", { method: "POST" });
+    }
     dispatch(c);
     return c.json(await snapshot(db, saved, me));
   });

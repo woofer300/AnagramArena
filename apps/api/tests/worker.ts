@@ -38,8 +38,10 @@ beforeAll(async () => {
           mainModule: "index.js", modulesRoot: process.cwd(),
           modules: { "index.js": { type: "esm", contents: bundle.outputFiles[0]!.text } },
         },
+        exports: { LiveRoom: { type: "durable-object", storage: "sqlite" } },
         env: {
           DB: { type: "d1", id: "test" },
+          ROOMS: { type: "durable-object", worker: "arena", exportName: "LiveRoom" },
           APPLE_CLIENT_ID: { type: "text", value: audience },
           APPLE_TEAM_ID: { type: "text", value: "test-team" },
           APNS_PRIVATE_KEY: { type: "text", value: pem },

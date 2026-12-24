@@ -9,6 +9,10 @@
     "APNS_ENVIRONMENT": "sandbox"
   },
   "triggers": { "crons": ["* * * * *"] },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "LiveRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LiveRoom"] }],
   "ratelimits": [
     { "name": "SOCIAL_LIMIT", "namespace_id": "1001", "simple": { "limit": 40, "period": 60 } }
   ],
