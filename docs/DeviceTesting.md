@@ -8,7 +8,7 @@ these checks.
 
 ## Simulator baseline
 
-Run from the project root with two available simulator destinations. Use
+Run from `apps/ios` with two available simulator destinations. Use
 `xcrun simctl list devices available` to find the names on this Mac.
 
 ```sh

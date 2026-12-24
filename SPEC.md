@@ -71,15 +71,15 @@ Use Swift and SwiftUI. Keep game logic independent of rendering. Preserve the ex
 
 ## Dictionary and board generation
 
-- Bundle Resources/anagram_arena_words.txt and Resources/slurs.txt. Both are uppercase, one entry per line. Inspect them programmatically without dumping their contents into context. The supplied dictionary is authoritative. No additional spelling rules, network lookups or manual boards.
+- Bundle apps/ios/Resources/anagram_arena_words.txt and apps/ios/Resources/slurs.txt. Both are uppercase, one entry per line. Inspect them programmatically without dumping their contents into context. The supplied dictionary is authoritative. No additional spelling rules, network lookups or manual boards.
 - Each eligible board is a unique multiset of letters with at least one full-length dictionary solution. Allow repeats. A word can use each tile at most once per submission. All unique constructible dictionary words of length 3 through board size count, including censored words.
 - Both vocabulary and masking lists contain only 3–7 letter words. Award 100 / 400 / 1200 / 2000 / 3000 points for lengths 3 / 4 / 5 / 6 / 7 respectively. Preserve the version 1 point table for compatibility. The board maximum is the sum for every unique solution. This is the sole board ranking metric.
 
 ### Offline index and runtime selection
 
-1. Write and run a reproducible Python 3 standard-library script under Scripts/. Group unique dictionary words by sorted letters, retaining repetitions. Each distinct 6- or 7-letter key is a board. MASTER, STREAM and TAMERS all give the single board AEMRST.
+1. Write and run a reproducible Python 3 standard-library script under apps/ios/Scripts/. Group unique dictionary words by sorted letters, retaining repetitions. Each distinct 6- or 7-letter key is a board. MASTER, STREAM and TAMERS all give the single board AEMRST.
 2. For each board enumerate distinct sorted letter subsets of lengths 3 through N, respecting multiplicity. Sum each subset’s dictionary bucket size times its word score. Count each spelling once even if identical tiles can form it several ways.
-3. Generate and bundle Resources/boards_6.csv and boards_7.csv. Each row is score,letters with no header, e.g. 55700,ELLNOPS. Sort numerically by score ascending, then alphabetically by key. Include the generated files so normal Xcode builds need no Python. Document how to regenerate when scoring or vocabulary changes.
+3. Generate and bundle apps/ios/Resources/boards_6.csv and boards_7.csv. Each row is score,letters with no header, e.g. 55700,ELLNOPS. Sort numerically by score ascending, then alphabetically by key. Include the generated files so normal Xcode builds need no Python. Document how to regenerate when scoring or vocabulary changes.
 4. Load each index once as needed. Binary-search for the first score ≥ the threshold, then sample an index uniformly from that position through the end. Include every tie, even at the maximum. Shuffle the chosen letters for display. Never retry random boards until one qualifies.
 5. Build a sorted-letter dictionary lookup once off the main thread. Derive answers for the selected board on demand using the same distinct-subset logic. Keep validation in memory and avoid per-tap I/O.
 

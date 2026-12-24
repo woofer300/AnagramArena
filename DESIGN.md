@@ -6,7 +6,7 @@ letters easy to distinguish and the next tap available while the last one
 animates. Submission feedback rises from the word row toward Submit.
 
 [SPEC.md](SPEC.md) defines behavior. This guide describes its visual expression.
-Start with the shared tokens and components in [ArenaStyle.swift](AnagramArena/ArenaStyle.swift)
+Start with the shared tokens and components in [ArenaStyle.swift](apps/ios/AnagramArena/ArenaStyle.swift)
 and the screen-specific views linked below. Reuse them rather than copying
 colors, drawing a second kind of key or adding a separate animation system.
 
@@ -34,13 +34,13 @@ Board contents, scores and clock readings are illustrative.
 
 ## Identity and color
 
-The slanted, two-line [Wordmark](AnagramArena/Assets.xcassets/Wordmark.imageset/Wordmark.svg)
-and the winged A on the [app icon](AnagramArena/Assets.xcassets/AppIcon.appiconset/Arena.png)
+The slanted, two-line [Wordmark](apps/ios/AnagramArena/Assets.xcassets/Wordmark.imageset/Wordmark.svg)
+and the winged A on the [app icon](apps/ios/AnagramArena/Assets.xcassets/AppIcon.appiconset/Arena.png)
 carry the racing motif. Use `Image(.wordmark)` at its original aspect ratio.
 Keep ornament behind the wordmark and scores, away from the letters. Avoid
 textures, decorative avatars, extra cards and borders around whole sections.
 
-[ContentView](AnagramArena/ContentView.swift) sets dark appearance, ivory
+[ContentView](apps/ios/AnagramArena/ContentView.swift) sets dark appearance, ivory
 foreground and lime tint. Use `Ink` in code. Hex values are rounded sRGB
 references before gradients, opacity or compositing.
 
@@ -98,14 +98,14 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 | Play | 520 | 20 for the top bar, 10 for the board | 16 / 8 | `max(24, 0.067 * H)` |
 | Results | 500 | 5.5% of W | 26 / 14 | 22 / 14 |
 
-### [First launch and tutorial](AnagramArena/Play/TutorialView.swift)
+### [First launch and tutorial](apps/ios/AnagramArena/Play/TutorialView.swift)
 
 - Welcome pairs the wordmark and track lines with four real tile faces. Show CAST, CATS and ACTS once, fading only the changing letters. Keep them still with Reduce Motion. Use one lime Learn to play key and a mint Skip tutorial action.
 - Reuse Play's stationary controls and both tile rows. Pair the infinity symbol and Tutorial with Skip in the top bar. Four short strokes mark progress above a mint prompt. Leave `min(90, 0.065 * H)` between the prompt and Submit and let the tutorial score shrink on short screens. A mint outline follows the next suggested tile or control, with a small pointer below bank tiles. These are nonblocking hints, not hit targets.
 - Once the player has practiced all four skills, change Skip to Finish and leave the board playable. The completion screen pairs a short tutorial total with flat board pool rows. Emphasize Top 1,000 and its Default label in the middle row, preview the next board without revealing its letters and keep Start solo game and Home together.
 - Settings > [How to Play](docs/design/how-to-play.png) reopens the interactive lesson directly.
 
-### [Home](AnagramArena/HomeView.swift), [setup](AnagramArena/SetupView.swift) and sheets
+### [Home](apps/ios/AnagramArena/HomeView.swift), [setup](apps/ios/AnagramArena/SetupView.swift) and sheets
 
 - [Home](docs/design/home.png) places Settings at top right and the signed-in player's profile at top left. Below the wordmark, stack lime online, ivory friend and dark solo keys in that order. Use the native Home / Friends / Career tab bar outside setup, play and results. Reuse flat match rows and monospaced scores, separated by fine dividers. Use Game Center photos when available, neutral SF Symbols otherwise. Settings shares the sheet treatments.
 - Separate **Ready to Play**, **Invitations**, **Pending Submissions**, **Waiting for Opponent** and **On Another Device** on Home. Hide empty sections. Only playable rounds and incoming invitations contribute to the badge. Reserve **Your Turn** for public play. Include seconds on active rows and previews to distinguish similar challenges. Keep the row status at the trailing edge, with no placeholder for a missing score.
@@ -120,7 +120,7 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 - Disable Start immediately during preparation, but only dim the 68 / 60 pt key and overlay a spinner on the play icon after 200 ms. Keep the label stationary. Omit the trophy and score estimate from slider screens. Keep the iCloud reminder for friend challenges. A load error replaces Start with Try again.
 - Custom time uses a surface sheet with a 268 pt detent, drag handle, 24 pt side insets and 18 pt gaps. Focus the number pad in a deep, radius-14 field. Set time stays disabled until the entry is a positive whole number. The setup behind it stays still.
 
-### [Play](AnagramArena/Play/PlayView.swift) and [tile board](AnagramArena/Play/TileBoard.swift)
+### [Play](apps/ios/AnagramArena/Play/PlayView.swift) and [tile board](apps/ios/AnagramArena/Play/TileBoard.swift)
 
 The 48 pt top bar centers the `MM:SS` clock between equal 58 pt targets: Shuffle on the left and a secondary X on the right.
 Practice replaces the clock with a mint infinity label. X finishes practice directly.
@@ -149,7 +149,7 @@ baseline. Empty bank homes use 18% black and a surface outline, no baseline.
 Hit areas include the gutters. Only occupied slots expose letter buttons;
 moving artwork is hidden from hit testing and accessibility.
 
-### [Results and Answers](AnagramArena/ResultsView.swift)
+### [Results and Answers](apps/ios/AnagramArena/ResultsView.swift)
 
 - Use 18 / 12 pt section gaps. Follow Final score with two 5 pt progress tracks, 15 pt apart. Pair exact totals with right-aligned percentages: lime for points, mint for words.
 - Fix the Home / Back, result caption and personal bookmark above scrolling results. Place mint Answers beside **Your words** or **Words found**. Sort by points descending, then alphabetically. With no scored words, center the dashed tile and guidance in the same space.
@@ -159,7 +159,7 @@ moving artwork is hidden from hit testing and accessibility.
 - For competition, split the standing and word lists evenly. Use lime for the local player's score and solid line, mint for the opponent and dashed line. The score chart and original tile order follow the words. History rows share Home's alignment with an independent bookmark control.
 - On [forfeit charts](docs/design/forfeit-charts.png), keep the full timed axis and mark each shortened line with a coral dot and a dashed vertical coral rule. The rule replaces the ivory playhead when they coincide. Use `ReplayTests.timedForfeitsKeepTheChartScaleWithoutExtendingPlayback()` for this reference.
 - The [replay countdown](docs/design/replay-forfeit.png) shows time left on the slider, not the chart. At the last recorded result it reads `-00:00` even after an early forfeit.
-- [Replay](AnagramArena/Play/ReplayView.swift) puts a single timeline below the score chart. Stack two read-only boards vertically in multiplayer. Give each its own identity, score, word count and feedback lane. Use normal tile faces and the original flight and score curves at playback time, never implicit animations on seek.
+- [Replay](apps/ios/AnagramArena/Play/ReplayView.swift) puts a single timeline below the score chart. Stack two read-only boards vertically in multiplayer. Give each its own identity, score, word count and feedback lane. Use normal tile faces and the original flight and score curves at playback time, never implicit animations on seek.
 - Start replays at 1x with the speaker matching Sound Effects and the center key showing Pause. Show Play when paused or finished. Tap or drag anywhere on the replay chart to move its vertical line and the slider together.
 - If only one player has a valid recording, show one board, identify the missing side and preserve the local lime / opponent mint colors. Both scores still belong on the chart. Keep the clock at zero during final timed feedback.
 - Answers is a deep sheet with 20 pt side insets and 16 pt stack spacing. All, Missed and Found show counts on 45 pt keys. Default to All. Pin 38 pt length headers, longest first, and return to the top on filter changes.
@@ -190,7 +190,7 @@ and last chart labels inward so the full date or percentage range stays visible.
 
 ## Input and motion
 
-[PlayMotion](AnagramArena/Play/PlayMotion.swift) samples elapsed time with
+[PlayMotion](apps/ios/AnagramArena/Play/PlayMotion.swift) samples elapsed time with
 `ContinuousClock`. `MotionFrames` redraws only the moving layers. Never wait
 for a visual or audio completion before accepting the next action.
 
@@ -198,7 +198,7 @@ for a visual or audio completion before accepting the next action.
 - **Tiles:** Move all affected tiles simultaneously in straight lines for 220 ms. Advance by `1 - pow(0.6, dt * 60)` of the remaining distance per frame (`dt` in seconds), then snap to destination. Retarget from the current visual position. No bounce, rotation or scaling.
 - **Score:** Update the actual score, accessible value and word count immediately. Animate the displayed number by `1 - pow(0.9, dt * 60)` of the remaining difference. Retarget from the displayed curve and settle exactly when within half a point.
 - **Messages:** Start at the center of the word row, above the empty slots but behind moving and selected tiles. Rise with a quadratic ease-out for one second, fading with `1 - progress * progress`, even as the next word is built. Keep the line center at least 21 pt below Submit or Time's up. Use the same full travel distance for every message. Draw newer messages above older ones without repositioning either. Replays use the same motion below each player's totals. Use lime for `POLLS (+1200)`, mint for `HOG (Already used)` and coral for `UHOE (Not in the vocabulary)`.
-- **Timing and feel:** Start directly in play. The clock turns coral at five seconds; subtle audio cues occur at three, two and one. [GameAudio](AnagramArena/Play/GameAudio.swift) supplies short preloaded sounds. Pair taps with light impacts and emphasize start, shuffle, scoring and finish. Sound and haptics are independent; sound respects silent mode.
+- **Timing and feel:** Start directly in play. The clock turns coral at five seconds; subtle audio cues occur at three, two and one. [GameAudio](apps/ios/AnagramArena/Play/GameAudio.swift) supplies short preloaded sounds. Pair taps with light impacts and emphasize start, shuffle, scoring and finish. Sound and haptics are independent; sound respects silent mode.
 
 ### Ending a round
 
@@ -220,7 +220,7 @@ For an intentional change, compare the rendered screen with the relevant
 phone and seven on a large one. Compare alignment, contrast, reach and states,
 not randomized letters or a particular frame of a score animation.
 
-Use the PNG attachments from [AnagramArenaUITests](AnagramArenaUITests/AnagramArenaUITests.swift):
+Use the PNG attachments from [AnagramArenaUITests](apps/ios/AnagramArenaUITests/AnagramArenaUITests.swift):
 `testTutorialToStandardSolo()` for first launch through the board pool preview,
 `testSettingsAndOfflineAccess()` for Settings,
 `testSkipAndReplayTutorialFromSettings()` for Home and How to Play,

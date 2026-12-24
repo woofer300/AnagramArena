@@ -1,6 +1,6 @@
 # Offline boards
 
-From the project root, run `python3 Scripts/generate_boards.py` after changing
+From `apps/ios`, run `python3 Scripts/generate_boards.py` after changing
 the vocabulary or scoring. Keep `POINTS` in the script and the Swift scoring
 table in sync for playable lengths. Commit both `Resources/boards_*.csv` files with the change.
 `python3 Scripts/generate_boards.py --check` recomputes and compares the files
