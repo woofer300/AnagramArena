@@ -155,13 +155,13 @@ struct SetupView: View {
     }
 
     private func startArea(compact: Bool) -> some View {
-        let unavailable = setup.mode.isAsync && (arena.finding || arena.turns == nil)
+        let unavailable = setup.mode != .solo && (arena.finding || arena.turns == nil)
         let loading = board == nil && slowRequest == request
         return VStack(spacing: compact ? 10 : 15) {
             if failed {
                 Text("Could not load the board").font(.arenaBold(16)).foregroundStyle(Ink.secondary)
             } else if setup.mode == .friend {
-                Text("iCloud required").font(.arena(15)).foregroundStyle(Ink.secondary)
+                Text("Play together or at different times.").font(.arena(15)).foregroundStyle(Ink.secondary)
             }
             if failed {
                 Button("Try again") { Task { await prepare(request) } }

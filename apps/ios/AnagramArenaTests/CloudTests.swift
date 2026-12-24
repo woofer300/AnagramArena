@@ -65,7 +65,7 @@ private struct Device {
         let id = try await sync.verifyAccount()
         self.sync = sync
         owner = CloudOwner(account: try #require(id), player: player)
-        let scope = sync.profiles.scope(player)
+        let scope = player
         store = try MatchStore(container: MatchStore.open(inMemory: true), scope: scope)
         settings = Preferences(defaults: defaults, scope: scope)
     }
@@ -262,7 +262,6 @@ struct CloudTests {
         var game = SavedMatch(record: record, detail: MatchDetail(solutions: round.detail.solutions,
                                                                  localTape: round.detail.localTape))
         game.record.hostID = challenger.id
-        game.record.challenge = ChallengeTicket(host: challenger.id, guest: opponent.id, account: phone.owner.account)
         game.record.claimID = UUID()
         try game.record.begin(at: result.start)
         try game.record.finish(result)
@@ -310,7 +309,7 @@ struct CloudTests {
         #expect(otherPlayer.settings.sound)
         await cloud.switchAccount("bob")
         try await a.sync.verifyAccount()
-        let different = a.sync.profiles.scope(challenger.id)
+        let different = try #require(a.sync.account)
         #expect(different != a.store.scope)
         await #expect(throws: MatchError.self) { try await a.transfer() }
         let secondStore = MatchStore(container: a.store.container, scope: different)
@@ -318,16 +317,11 @@ struct CloudTests {
         #expect(Preferences(defaults: a.defaults, scope: different).sound)
         await cloud.switchAccount(nil)
         try await a.sync.verifyAccount()
-        let signedOut = a.sync.profiles.scope(challenger.id)
-        #expect(signedOut != a.store.scope && signedOut != different)
+        #expect(a.sync.account == nil)
+        await #expect(throws: MatchError.self) { try await a.transfer() }
         await cloud.switchAccount("alice")
         try await a.sync.verifyAccount()
-        #expect(a.sync.profiles.scope(challenger.id) == a.store.scope)
+        try await a.transfer()
         #expect(try a.store.summary(game.record.id)?.outcome == .win)
-        var profiles = ArchiveProfiles(defaults: a.defaults, hint: nil)
-        profiles.verify("alice", hint: Data([1]))
-        let same = ArchiveProfiles(defaults: a.defaults, hint: Data([1]))
-        let fresh = ArchiveProfiles(defaults: a.defaults, hint: Data([2]))
-        #expect(same.scope(challenger.id) == a.store.scope && fresh.scope(challenger.id) != a.store.scope)
     }
 }

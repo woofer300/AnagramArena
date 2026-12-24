@@ -52,7 +52,7 @@ struct HomeView: View {
                 VStack(spacing: compact ? 16 : 24) {
                     HStack {
                         if let player = arena.center.player {
-                            Button { arena.center.profile() } label: {
+                            Button { settings = true } label: {
                                 HStack {
                                     Avatar(player: player, size: 32)
                                     Text(player.name).font(.arenaBold(16)).lineLimit(1)
@@ -82,7 +82,7 @@ struct HomeView: View {
                         .buttonStyle(KeyStyle(tone: .dark, height: 58))
                         .accessibilityIdentifier("solo")
                     }
-                    if arena.finding { ProgressView("Connecting to Game Center") }
+                    if arena.finding { ProgressView("Connecting to Anagram Arena") }
                     if let note = arena.networkNote ?? arena.matchNotes.values.first {
                         Button { Task { await arena.sync() } } label: {
                             Label(arena.networkNote == nil ? note : "Sync paused. Tap to retry.", systemImage: "arrow.clockwise")
@@ -90,7 +90,7 @@ struct HomeView: View {
                         }
                         .accessibilityHint("Retry sync")
                     }
-                    active("Ready to Play") { $0.phase == .ready && $0.plan.mode == .friend }
+                    active("Ready to Play") { $0.phase == .ready && $0.plan.mode.isFriend }
                     active("Your Turn") { $0.phase == .ready && $0.plan.mode == .quick }
                     active("Invitations") { [.invited, .sending, .declining].contains($0.phase) }
                     active("Pending Submissions") { $0.phase == .submitting && $0.plan.mode.isAsync }
@@ -225,34 +225,25 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("howToPlay")
                 Divider()
-                if let player = arena.center.player {
-                    Button {
-                        arena.center.profile()
-                    } label: {
-                        HStack {
-                            Avatar(player: player)
-                            Text(player.name)
-                            Spacer()
-                            Text("Game Center").foregroundStyle(Ink.mint).font(.arena(15))
-                        }
-                    }
+                if arena.center.session != nil {
+                    AccountSettings()
                 } else {
-                    Button("Game Center sign-in") { dismiss(); arena.tab = .friends }
+                    Button("Sign in with Apple") { dismiss(); arena.tab = .friends }
                 }
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Label("iCloud", systemImage: "icloud")
+                        Label("History sync", systemImage: "arrow.triangle.2.circlepath")
                         Spacer()
                         Text(arena.cloud.status.label).font(.arena(15)).foregroundStyle(Ink.secondary)
                         if arena.cloud.status == .checking {
                             ProgressView().frame(width: 44, height: 44)
-                        } else {
+                        } else if arena.center.available {
                             IconKey(symbol: "arrow.clockwise", label: "Sync now") { arena.cloud.request(arena) }
                         }
                     }
                     Text(arena.cloud.explanation ?? (arena.cloud.status == .local
-                         ? "Games are saved here. Sign in to iCloud in Settings to sync this profile."
+                         ? "Games are saved here. Sign in to sync your player history across devices."
                          : "History, bookmarks and preferences sync privately for this profile."))
                         .font(.arena(15)).foregroundStyle(Ink.secondary)
                 }

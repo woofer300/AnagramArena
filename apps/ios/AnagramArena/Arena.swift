@@ -125,9 +125,12 @@ final class Arena {
     var taps = 0
     var accents = 0
     var preferences = Preferences()
-    let cloud = CloudSync()
+    var cloud = CloudSync()
     private var unsaved: [String: [String: SavedMatch]] = [:]
-    let center = GameCenter()
+    let center = ArenaAccount()
+    @ObservationIgnored weak var notifications: Notifications?
+    var pendingFriendLink: String?
+    var pendingFriends = false
     var turns: Turns?
     var live: LiveRoom?
     var activeMatches: [MatchRecord] { store?.activeRows.value ?? [] }
@@ -158,8 +161,9 @@ final class Arena {
     func launch() {
         guard store == nil else { return }
         do {
-            let scope = cloud.profiles.scope(me.id)
-            restore(try MatchStore(container: MatchStore.open(), scope: scope))
+            center.restoreSession()
+            me = center.player ?? .guest
+            restore(try MatchStore(container: MatchStore.open(), scope: me.id))
             connect()
         } catch { report(error) }
     }
@@ -172,16 +176,10 @@ final class Arena {
     func confirm(_ setup: Setup, config: GameConfig, board: Board, rank: Int) {
         guard foreground else { return }
         if case .playing = screen { return }
-        if setup.mode.isAsync {
+        if setup.mode != .solo {
             find(setup, config: config, board: board, rank: rank)
             return
         }
-        if setup.mode == .live, let friend = setup.opponent {
-            let plan = MatchPlan(mode: .live, config: config, board: board, rank: rank)
-            openLive(friend, plan: plan, board: board)
-            return
-        }
-        guard setup.mode == .solo else { return }
         let plan = MatchPlan(mode: .solo, config: config, board: board, rank: rank)
         let match = SavedMatch(record: MatchRecord(plan: plan, me: me), detail: MatchDetail(solutions: board.solutions))
         play(match, board: board)

@@ -38,13 +38,6 @@ struct ResultsView: View {
                     VStack(spacing: compact ? 14 : 18) {
                         if let rival, let opponent = record.opponent {
                             comparisons(rival: rival, opponent: opponent, width: width)
-                            if record.finalizationPending == true {
-                                HStack {
-                                    Text("Both rounds saved. Game Center update pending.")
-                                        .font(.arena(14)).foregroundStyle(Ink.secondary)
-                                    refreshResult
-                                }
-                            }
                         } else {
                             finalScore(compact: compact, width: width)
                             stats
@@ -94,8 +87,7 @@ struct ResultsView: View {
         }
         .disabled(gettingBoard)
         .onChange(of: arena.store?.revision, initial: true) {
-            // Show a delivery receipt without waiting for a separate Game Center update.
-            if record.challenge != nil, let latest = try? arena.store?.summary(record.id),
+            if plan.mode != .solo, let latest = try? arena.store?.summary(record.id),
                latest.canReview, latest != record {
                 try? arena.applyUpdate(latest)
             }
@@ -134,7 +126,7 @@ struct ResultsView: View {
         HStack {
             Avatar(player: record.opponent, size: 36)
             VStack(alignment: .leading, spacing: 2) {
-                Text(record.opponent?.name ?? (record.challenge == nil ? "Finding an opponent" : "Your friend"))
+                Text(record.opponent?.name ?? "Finding an opponent")
                     .font(.arenaBold(16)).lineLimit(1).minimumScaleFactor(0.75)
                 Text(waitingText).font(.arena(14)).foregroundStyle(Ink.secondary)
             }
@@ -152,8 +144,8 @@ struct ResultsView: View {
     private var waitingText: String {
         switch record.phase {
         case .declined: "Challenge declined. Your round is saved."
-        case .waiting where record.challenge != nil: "Result sent. Waiting for their round."
-        case .submitting where record.challenge != nil: "Saved on this device. Delivery pending."
+        case .waiting where plan.mode == .friend: "Result sent. Waiting for their round."
+        case .submitting where plan.mode == .friend: "Saved on this device. Delivery pending."
         case .interrupted: "Result unconfirmed. Your round is saved."
         case .submitting: plan.mode == .live ? "Exchanging results" : "Result saved. Waiting to send."
         default: "Waiting for their round"

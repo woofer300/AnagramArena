@@ -20,7 +20,7 @@ colors, drawing a second kind of key or adding a separate animation system.
 - Setup: [Top 50 with sound and haptics off](docs/design/home-maximum.png), [Custom time](docs/design/custom-time.png).
 - Play: [Six-letter practice with three tiles selected](docs/design/play-practice.png), [successful submission during score count-up](docs/design/play-feedback.png), [automatic submission at zero](docs/design/play-time-up.png).
 - Friend challenges: [setup](docs/design/challenge-setup.png), [invitation sent](docs/design/challenge-sent.png), [incoming invitation](docs/design/challenge-invitation.png), [active games](docs/design/challenge-home.png), [ready to play](docs/design/turn-preview.png) and [reserved on another device](docs/design/reserved-turn.png).
-- Challenge results: [delivery pending](docs/design/challenge-pending.png), [result sent](docs/design/waiting-results.png), [both rounds saved](docs/design/challenge-finalizing.png) and [declined after play](docs/design/challenge-declined.png).
+- Challenge results: [delivery pending](docs/design/challenge-pending.png), [result sent](docs/design/waiting-results.png), [both rounds saved](docs/design/challenge-completed.png) and [declined after play](docs/design/challenge-declined.png).
 - Live play: [friend setup](docs/design/live-setup.png), [countdown](docs/design/live-countdown.png) and [compact live HUD](docs/design/live-play.png). Setup and play intentionally use a long nickname.
 - Results: [No words scored](docs/design/results-empty.png). Answers remains available.
 - Watch: [Finished solo replay](docs/design/replay.png), [two-player replay](docs/design/replay-dual.png), [one available recording](docs/design/replay-partial.png) and [comparison](docs/design/comparison.png).
@@ -29,7 +29,7 @@ colors, drawing a second kind of key or adding a separate animation system.
 
 These are full-resolution iOS 27.3 Simulator captures from different rounds.
 Setup and play use an iPhone SE (3rd generation). Multiplayer and populated
-Career examples include test-only fixtures, not live Game Center sessions.
+Career examples include test-only fixtures, not production sessions.
 Board contents, scores and clock readings are illustrative.
 
 ## Identity and color
@@ -107,17 +107,17 @@ per screen, `H` is the available height. The backdrop extends beyond both.
 
 ### [Home](apps/ios/AnagramArena/HomeView.swift), [setup](apps/ios/AnagramArena/SetupView.swift) and sheets
 
-- [Home](docs/design/home.png) places Settings at top right and the signed-in player's profile at top left. Below the wordmark, stack lime online, ivory friend and dark solo keys in that order. Use the native Home / Friends / Career tab bar outside setup, play and results. Reuse flat match rows and monospaced scores, separated by fine dividers. Use Game Center photos when available, neutral SF Symbols otherwise. Settings shares the sheet treatments.
+- [Home](docs/design/home.png) places Settings at top right and the signed-in player's profile at top left. Below the wordmark, stack lime online, ivory friend and dark solo keys in that order. Use the native Home / Friends / Career tab bar outside setup, play and results. Reuse flat match rows and monospaced scores, separated by fine dividers. Use neutral SF Symbols for player portraits. Settings shares the sheet treatments.
 - Separate **Ready to Play**, **Invitations**, **Pending Submissions**, **Waiting for Opponent** and **On Another Device** on Home. Hide empty sections. Only playable rounds and incoming invitations contribute to the badge. Reserve **Your Turn** for public play. Include seconds on active rows and previews to distinguish similar challenges. Keep the row status at the trailing edge, with no placeholder for a missing score.
 - Keep unsent [public results](docs/design/public-pending.png) under **Pending Submissions** alongside friend results. Move a submitted round to **Waiting for Opponent** only after delivery is acknowledged.
-- On asynchronous friend setup, place **iCloud required** in secondary type beside the rounded maximum, above Send invitation. Keep the slider, nickname, timer and board layout shared with the other setup screens. Do not add this requirement to live, public or solo play.
-- Keep Back fixed above a centered preview that scrolls if necessary. Show the opponent, size, time, rounded maximum, pool and date, never the letters. A sender sees **Start round** immediately after sending. The recipient sees **Accept challenge** first; accepting replaces that key with Start, not a running timer. Offer Decline until the recipient commits to play. Explain independent timing without showing Game Center turn ownership or guessing whether the other player has played.
+- On asynchronous friend setup, explain that both players can play together or at different times above Send invitation. Keep the slider, nickname, timer and board layout shared with the other setup screens. Do not add this requirement to live, public or solo play.
+- Keep Back fixed above a centered preview that scrolls if necessary. Show the opponent, size, time, rounded maximum, pool and date, never the letters. A sender sees **Start round** immediately after sending. The recipient sees **Accept challenge** first; accepting replaces that key with Start, not a running timer. Offer Decline until the recipient commits to play. Explain independent timing without showing turn ownership or guessing whether the other player has played.
 - Keep the one-attempt and running-clock reminder fully visible in secondary type. A round reserved elsewhere offers **Refresh match**, not Start or Decline. Match-specific connection guidance belongs with the affected challenge, not over gameplay.
-- Keep iCloud availability secondary in Settings: neutral status copy, one compact refresh key, a progress indicator only while syncing. Offline practice needs no dismissal or sign-in.
+- Keep history sync status secondary in Settings: neutral status copy, one compact refresh key, a progress indicator only while syncing. Offline practice needs no dismissal or sign-in.
 - In setup, Back sits at top left; sound and haptics sit at top right. Center the wordmark at 60% / 48% of W with the mode just below. For friend matches give the nickname its own mint line below the mode.
 - Stack Letters, Time limit and Board selection with 20 / 12 pt gaps. Options are 55 / 49 high with a 9 pt gap between the equal-width 6 and 7 keys and 7 pt gaps for times. The solo infinity choice changes the title to Untimed practice. Custom changes from mint to lime and shows the selected seconds when active.
 - Give the slider a full-width 64 pt hit area. Inset the 6 pt track by 16 pt and mark each stop with an 11 pt ring. Fill through the selected stop in lime. Use a 32 pt ivory `KeyFace` thumb with three grip lines, so position is legible without color. Taps and drags snap at the midpoint between ticks. Animate only the track and thumb for 180 ms unless Reduce Motion is on. Announce the selected pool as one adjustable control.
-- Disable Start immediately during preparation, but only dim the 68 / 60 pt key and overlay a spinner on the play icon after 200 ms. Keep the label stationary. Omit the trophy and score estimate from slider screens. Keep the iCloud reminder for friend challenges. A load error replaces Start with Try again.
+- Disable Start immediately during preparation, but only dim the 68 / 60 pt key and overlay a spinner on the play icon after 200 ms. Keep the label stationary. Omit the trophy and score estimate from slider screens. A load error replaces Start with Try again.
 - Custom time uses a surface sheet with a 268 pt detent, drag handle, 24 pt side insets and 18 pt gaps. Focus the number pad in a deep, radius-14 field. Set time stays disabled until the entry is a positive whole number. The setup behind it stays still.
 
 ### [Play](apps/ios/AnagramArena/Play/PlayView.swift) and [tile board](apps/ios/AnagramArena/Play/TileBoard.swift)
@@ -155,7 +155,7 @@ moving artwork is hidden from hit testing and accessibility.
 - Fix the Home / Back, result caption and personal bookmark above scrolling results. Place mint Answers beside **Your words** or **Words found**. Sort by points descending, then alphabetically. With no scored words, center the dashed tile and guidance in the same space.
 - Keep New board or Rematch beside Watch replay in a fixed bottom action row. Practice this board is the secondary solo action, not playback. A new board shows a spinner and disables actions while loading.
 - A finished friend round first uses the single-player score and progress tracks. Pair the friend's portrait and name with **Delivery pending** for a device-only save or **Result sent** once confirmed. Keep the refresh icon on the right, with Answers, bookmark and Watch replay available. A decline keeps the personal result and replaces the waiting line with **Challenge declined**. Omit refresh and Rematch in that state.
-- Replace the personal view with the normal comparison as soon as both results are verified. If the official Game Center update is pending, place a small secondary note and refresh key under the standings. Clear the note in place on confirmation. No extra completion screen, badge or blocking alert.
+- Replace the personal view with the normal comparison as soon as both results are verified. No extra completion screen, badge or blocking alert.
 - For competition, split the standing and word lists evenly. Use lime for the local player's score and solid line, mint for the opponent and dashed line. The score chart and original tile order follow the words. History rows share Home's alignment with an independent bookmark control.
 - On [forfeit charts](docs/design/forfeit-charts.png), keep the full timed axis and mark each shortened line with a coral dot and a dashed vertical coral rule. The rule replaces the ivory playhead when they coincide. Use `ReplayTests.timedForfeitsKeepTheChartScaleWithoutExtendingPlayback()` for this reference.
 - The [replay countdown](docs/design/replay-forfeit.png) shows time left on the slider, not the chart. At the last recorded result it reads `-00:00` even after an early forfeit.
@@ -167,12 +167,16 @@ moving artwork is hidden from hit testing and accessibility.
 
 ### Career and friends
 
+- [Signed out](docs/design/friends-signed-out.png), present a native white Sign in with Apple button with short, centered guidance and no requirement to sign in for solo play. Use the standard inset field for choosing a username.
+- [Friends](docs/design/friends.png) has one search field, a mint link action and flat groups for incoming requests, friends and sent requests. Keep the primary action visible beside each name. Put removal, blocking and link revocation in overflow menus. A shared link offers Add friend, not an automatic request. Show incoming request count on the Friends tab.
+- The profile at the top of Home opens Settings. Provide signed-in notification controls, sign-out and a distinct destructive account deletion confirmation. Signed-out Settings describes local storage without requiring connectivity.
+
 Use the native segmented picker under the Career title. Return to the top
 when switching sections. Show cached content or a known empty state immediately,
 without flashing a spinner. Reserve Career progress indicators for waits over 250 ms.
-Keep Home rows, friend photos and search results in place during refresh. Show
-Finding friends only before the first result, never in place of No friends
-available, No matches or a populated list.
+Keep Home rows, friend rows and search results in place during refresh. Show
+Finding friends only before the first result, never in place of Find your first
+opponent, No matches or a populated list.
 
 The [History](docs/design/history-filters.png) and [Performance](docs/design/performance-filters.png)
 filter sheets keep the heading and Done key fixed. Use 44 pt minimum rows

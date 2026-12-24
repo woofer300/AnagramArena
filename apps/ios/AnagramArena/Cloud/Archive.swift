@@ -5,9 +5,7 @@ nonisolated struct CloudOwner: Hashable, Sendable {
     let account: String
     let player: String
 
-    // Explicitly include the iCloud account as well as the Game Center ID.
-    // A request prepared before an account change can't target the new zone.
-    var zone: String { "ArenaPools-" + Self.key(account + "\n" + player) }
+    var zone: String { "arena-service-" + Self.key(account + "\n" + player) }
 
     static func key(_ value: String) -> String {
         SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
@@ -49,7 +47,7 @@ nonisolated extension MatchRecord {
         guard local != nil else { return false }
         switch phase {
         case .completed: return plan.mode == .solo || rival != nil
-        case .declined: return plan.mode == .friend && challenge != nil && hostID == me.id
+        case .declined: return plan.mode.isAsync && hostID == me.id
         case .interrupted: return plan.mode != .solo
         case .submitting, .waiting: return plan.mode.isAsync
         default: return false
@@ -65,15 +63,9 @@ nonisolated extension SavedMatch {
         try plan.checkShape()
         guard record.me.id == playerID, record.readyForCloud, let local = record.local,
               record.started != nil, record.opponent?.id != playerID,
-              (record.finalizationPending != nil) == (record.challenge != nil && record.phase == .completed),
               plan.mode != .solo || record.opponent == nil,
               record.rival == nil || record.opponent != nil,
               detail.solutions.count == plan.total else { throw MatchError.invalid }
-        if let challenge = record.challenge {
-            guard plan.mode == .friend, let host = record.hostID, host == playerID || host == record.opponent?.id
-            else { throw MatchError.invalid }
-            try challenge.validate(host: host, guest: host == playerID ? record.opponent?.id : playerID)
-        }
         var counts = Array(repeating: 0, count: plan.possible.count)
         for word in detail.solutions {
             guard (3...plan.config.size).contains(word.utf8.count) else { throw MatchError.invalid }
@@ -107,9 +99,9 @@ nonisolated extension SavedMatch {
     func merging(server: Self) throws -> Self {
         guard record.plan == server.record.plan, record.me.id == server.record.me.id,
               detail.solutions == server.detail.solutions,
-              record.phase != .playing, server.record.readyForCloud, record.challenge == server.record.challenge,
-              record.challenge == nil || record.hostID == server.record.hostID,
-              record.phase != .declined || (record.challenge != nil && server.record.phase != .completed),
+              record.phase != .playing, server.record.readyForCloud,
+              record.hostID == nil || server.record.hostID == nil || record.hostID == server.record.hostID,
+              record.phase != .declined || server.record.phase != .completed,
               server.record.phase != .declined || record.phase != .completed,
               record.opponent == nil || server.record.opponent == nil || record.opponent?.id == server.record.opponent?.id,
               record.local == nil || record.local == server.record.local,
@@ -126,9 +118,6 @@ nonisolated extension SavedMatch {
         }
         var merged = record.local != nil && rank(record.phase) > rank(server.record.phase) ? self : server
         if record.phase == .declined { merged.record.phase = .declined }
-        if record.finalizationPending == false || server.record.finalizationPending == false {
-            merged.record.finalizationPending = false
-        }
         merged.record.opponent = merged.record.opponent ?? record.opponent ?? server.record.opponent
         merged.detail.localTape = merged.detail.localTape ?? detail.localTape ?? server.detail.localTape
         if merged.record.rival != nil {
@@ -158,7 +147,6 @@ nonisolated enum CloudItem: Codable, Equatable, Sendable {
     func checked(owner: CloudOwner) throws -> Self {
         switch self {
         case .game(let saved):
-            if saved.record.hostID == owner.player { try saved.record.challenge?.verifyHost(owner.account) }
             return .game(try saved.checkedArchive(playerID: owner.player))
         case .settings(var state):
             state.migrateSetup()

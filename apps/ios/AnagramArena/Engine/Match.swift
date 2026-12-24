@@ -72,7 +72,7 @@ nonisolated enum MatchError: LocalizedError {
         case .incompatible: "This match needs a different version of Anagram Arena."
         case .alreadyPlayed: "This round has already started."
         case .unavailable: "This match is unavailable. Try refreshing your matches."
-        case .tooLarge: "The result exceeds Game Center's data limit. It is saved on this device."
+        case .tooLarge: "The result is too large to send. It is saved on this device."
         }
     }
 }
@@ -90,7 +90,6 @@ nonisolated struct MatchPlan: Codable, Equatable, Identifiable, Sendable {
     let points: [Int]
     var versions = Versions.current
 
-    var gameCenterID: String? { mode.isAsync ? id : nil }
     var rankLabel: String { "Rank #\(rank.formatted())" }
     var total: Int { possible.reduce(0, +) }
     var preview: String { "\u{2248}\((maximum + 500) / 1_000)k max" }
@@ -191,8 +190,6 @@ nonisolated struct MatchRecord: Codable, Equatable, Identifiable, Sendable {
     var phase: MatchPhase
     var hostID: String?
     var claimID: UUID?
-    var challenge: ChallengeTicket?
-    var finalizationPending: Bool?
     var opponentPlayed: Bool?
     var deliveryUnconfirmed: Bool?
     private(set) var started: Date?
@@ -211,10 +208,11 @@ nonisolated struct MatchRecord: Codable, Equatable, Identifiable, Sendable {
     }
     var canReview: Bool { local != nil }
     var needsTurnRefresh: Bool {
-        plan.mode.isAsync && !archived && (challenge != nil || phase == .sending || phase == .submitting)
+        !archived && [.sending, .submitting, .declining].contains(phase)
     }
     var canDecline: Bool {
-        plan.mode == .friend && hostID != me.id && (phase == .invited || phase == .ready) && claimID == nil
+        hostID != me.id && claimID == nil &&
+            (phase == .invited || (plan.mode.isFriend && phase == .ready))
     }
     var hasForfeit: Bool { local?.forfeited == true || rival?.forfeited == true }
     var archived: Bool { [.completed, .interrupted, .declined].contains(phase) }

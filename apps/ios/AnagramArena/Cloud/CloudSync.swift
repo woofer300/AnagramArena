@@ -1,41 +1,5 @@
-import CloudKit
 import Foundation
 import Observation
-
-/// The first verified iCloud account keeps the original, device-only history.
-/// Subsequent accounts and signed-out play use disjoint local namespaces.
-struct ArchiveProfiles {
-    let defaults: UserDefaults
-    private(set) var account: String?
-
-    static func identityHint() -> Data? {
-        guard let token = FileManager.default.ubiquityIdentityToken else { return nil }
-        return try? NSKeyedArchiver.archivedData(withRootObject: token, requiringSecureCoding: false)
-    }
-
-    init(defaults: UserDefaults, hint: Data?) {
-        self.defaults = defaults
-        // A local hint can select an offline cache. It never authorizes a write.
-        if let hint, hint == defaults.data(forKey: "archive.hint") {
-            account = defaults.string(forKey: "archive.last")
-        }
-    }
-
-    mutating func verify(_ id: String?, hint: Data?) {
-        account = id
-        if let id, defaults.string(forKey: "archive.original") == nil {
-            defaults.set(id, forKey: "archive.original")
-        }
-        defaults.set(id, forKey: "archive.last")
-        defaults.set(id == nil ? nil : hint, forKey: "archive.hint")
-    }
-
-    func scope(_ player: String) -> String {
-        guard let original = defaults.string(forKey: "archive.original") else { return player }
-        guard let account else { return "device-only:\(player)" }
-        return original == account ? player : "\(CloudOwner(account: account, player: player).zone):\(player)"
-    }
-}
 
 @Observable
 final class CloudSync {
@@ -52,33 +16,27 @@ final class CloudSync {
         }
     }
 
-    private let transport: any CloudTransport
-    private(set) var profiles: ArchiveProfiles
+    private let transport: (any CloudTransport)?
+    private let defaults: UserDefaults
+    private(set) var account: String?
     private(set) var status = Status.local
     private(set) var explanation: String?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var again = false
-    @ObservationIgnored private var retryAt = Date.distantPast
-
-    init(transport: any CloudTransport = CloudKitHistory(), defaults: UserDefaults = .standard) {
+    init(transport: (any CloudTransport)? = nil, defaults: UserDefaults = .standard) {
         self.transport = transport
-        profiles = ArchiveProfiles(defaults: defaults, hint: ArchiveProfiles.identityHint())
+        self.defaults = defaults
     }
 
-    func stop(accountChange: Bool = false) {
+    func stop() {
         task?.cancel()
         task = nil
         again = false
-        if status == .checking || accountChange { status = .local }
-        if accountChange {
-            profiles.verify(nil, hint: nil)
-            retryAt = .distantPast
-            explanation = nil
-        }
+        if status == .checking { status = .local }
     }
 
     func request(_ arena: Arena, delay: Duration = .zero) {
-        guard arena.canSyncArchive else { return }
+        guard transport != nil, arena.canSyncArchive, arena.me != .guest else { return }
         guard task == nil else { again = true; return }
         task = Task { [weak self, weak arena] in
             guard let self, let arena, !Task.isCancelled else { return }
@@ -92,18 +50,13 @@ final class CloudSync {
                 }
             }
             do {
-                let wait = max(delay, .seconds(max(0, retryAt.timeIntervalSinceNow)))
-                if wait > .zero { try await Task.sleep(for: wait) }
+                if delay > .zero { try await Task.sleep(for: delay) }
                 try Task.checkCancellation()
                 guard arena.canSyncArchive else { return }
                 status = .checking
                 explanation = nil
                 let id = try await verifyAccount()
-                if profiles.scope(arena.me.id) != arena.store?.scope {
-                    arena.accountChanged(arena.center.player)
-                    return
-                }
-                guard let id, let store = arena.store else {
+                guard let id, id == arena.me.id, let store = arena.store else {
                     status = .local
                     return
                 }
@@ -117,29 +70,26 @@ final class CloudSync {
                 guard !Task.isCancelled else { return }
                 status = .deferred
                 explanation = error.localizedDescription
-                if let wait = (error as? CKError)?.retryAfterSeconds {
-                    retryAt = Date.now.addingTimeInterval(wait)
-                }
             }
         }
     }
 
     @discardableResult
     func verifyAccount() async throws -> String? {
-        let id = try await transport.accountID()
+        let id = try await transport?.accountID()
         try Task.checkCancellation()
-        profiles.verify(id, hint: ArchiveProfiles.identityHint())
+        account = id
         return id
     }
 
     func transfer(owner: CloudOwner, store: MatchStore, preferences: Preferences,
                   updated: (MatchRecord) throws -> Void = { _ in }) async throws {
-        let defaults = profiles.defaults
+        guard let transport else { throw MatchError.unavailable }
         let cursorKey = "archive.cursor." + owner.zone
         var cursor = defaults.data(forKey: cursorKey)
         func checkOwner() throws {
             try Task.checkCancellation()
-            guard profiles.account == owner.account, profiles.scope(owner.player) == store.scope,
+            guard account == owner.account, owner.player == store.scope,
                   store.scope == preferences.scope else { throw MatchError.invalid }
         }
         try checkOwner()

@@ -1,47 +1,25 @@
 import Foundation
-import GameKit
 
 extension Arena {
-    private var canOpenGameCenterRequest: Bool {
-        switch screen {
-        case .menu, .tutorial: true
-        default: false
-        }
-    }
-
     func connect() {
         center.onAccount = { [weak self] player in self?.accountChanged(player) }
-        center.onTurn = { [weak self] id, opened in
-            guard let self, let owner = self.center.player?.id else { return }
-            if opened { self.pendingRoute = (owner, id) }
-            self.submit(id)
-        }
-        center.onChallenge = { [weak self] friend, mode in
-            guard let self, self.canOpenGameCenterRequest else { return }
-            self.screen = .setup(Setup(mode: mode, opponent: friend))
-        }
-        center.onInvite = { [weak self] invite in
-            guard let self, invite.playerGroup == 3 else { return }
-            self.center.pendingInvite = invite
-            self.routeIfPossible()
-        }
-        center.connect()
+        accountChanged(center.player)
     }
 
     func accountChanged(_ player: Player?) {
         guard let store else { return }
         let identity = player ?? .guest
-        let scope = cloud.profiles.scope(identity.id)
-        if identity.id != me.id || scope != store.scope {
-            // Don't interrupt a guest round when initial authentication finishes.
-            if me == .guest, identity != .guest, current != nil, cloud.profiles.scope(me.id) == store.scope { return }
+        if identity.id != me.id || identity.id != store.scope {
+            // A background credential check must never end a local game.
+            if case .playing = screen { return }
             cloud.stop()
-            if case .playing(let session) = screen { session.send(.forfeit) }
+            cloud = CloudSync()
             live?.cancel()
             live = nil
             turns?.active = false
             turns = nil
             if pendingRoute?.owner != identity.id { pendingRoute = nil }
+            if me != .guest { pendingFriends = false; pendingFriendLink = nil }
             friendProfile = nil
             historyFilter = MatchFilter()
             performanceFilter = MatchFilter()
@@ -50,37 +28,25 @@ extension Arena {
             networkNote = nil
             matchNotes.removeAll()
             current = nil
-            // Initial authentication can finish while the player is learning.
             switch screen {
             case .tutorial: break
             default: screen = .menu
             }
             me = identity
-            restore(MatchStore(container: store.container, scope: scope))
-            cloud.request(self)
+            restore(MatchStore(container: store.container, scope: identity.id))
         }
         me = identity
-        guard center.available, let accountStore = self.store else {
-            turns?.active = false
-            turns = nil
-            return
-        }
+        guard center.available, let api = center.api, let accountStore = self.store else { return }
         if turns == nil {
-            let gameKit = GameKitTurns(center: center, me: identity)
-            let challenges = CloudKitChallenges { [weak self] in
-                guard let self, self.turns?.transport === gameKit, self.turns?.active == true,
-                      self.store === accountStore, self.cloud.profiles.scope(identity.id) == accountStore.scope,
-                      (try? gameKit.authorize()) != nil else { return nil }
-                return self.cloud.profiles.account
-            }
-            turns = Turns(me: identity, store: accountStore, transport: gameKit, challenges: challenges)
+            cloud = CloudSync(transport: HistoryService(api: api, player: identity.id))
+            turns = Turns(me: identity, store: accountStore, transport: MatchAPI(api: api))
+            cloud.request(self)
             Task { await sync() }
         }
+        routeIfPossible()
     }
 
-    func reloadRows() {
-        store?.reloadRows()
-    }
+    func reloadRows() { store?.reloadRows() }
 
     func sync(_ id: String? = nil) async {
         guard let turns, turns.active, !(syncing && id == nil) else { return }
@@ -89,55 +55,46 @@ extension Arena {
             if id == nil && turns.active { syncing = false }
             if turns.active { routeIfPossible() }
         }
-        do {
-            var ids: [String]
-            let unfinished = try turns.store.challengeWork()
-            if let id { ids = [id] }
-            else {
-                var pending = try turns.store.records(active: true).filter(\.needsTurnRefresh).map(\.id)
-                pending += unfinished
-                if let route = pendingRoute, route.owner == me.id, !pending.contains(route.id) {
-                    pending.insert(route.id, at: 0)
-                }
-                var listed: [String] = []
-                do {
-                    listed = try await turns.transport.ids()
-                    if turns.active { networkNote = nil }
-                } catch {
-                    if turns.active { networkNote = error.localizedDescription }
-                }
+        func refresh(_ key: String) async throws {
+            guard turns.active, !Task.isCancelled else { throw CancellationError() }
+            if try turns.store.summary(key)?.archived == true { return }
+            do {
+                let updated = try await turns.refresh(key)
                 guard turns.active else { return }
-                let outbox = Set(pending)
-                ids = pending + listed.filter { !outbox.contains($0) }
-                if networkNote == nil {
-                    let known = outbox.union(listed)
-                    matchNotes = matchNotes.filter { known.contains($0.key) }
-                }
+                matchNotes[key] = nil
+                if let updated { try applyUpdate(updated) }
+            } catch {
+                if turns.active { matchNotes[key] = "Match sync paused. Tap to retry." }
+                throw error
             }
-            for key in ids {
+        }
+        do {
+            if let id {
+                try await refresh(id)
+                return
+            }
+            // A failed outbox item shouldn't block unrelated invitations.
+            var pending = try turns.store.records(active: true).filter(\.needsTurnRefresh).map(\.id)
+            if let route = pendingRoute, route.owner == me.id { pending.insert(route.id, at: 0) }
+            for key in Set(pending) { try? await refresh(key) }
+            let key = "arena.matches." + me.id
+            var cursor = UserDefaults.standard.integer(forKey: key)
+            while turns.active && !Task.isCancelled {
+                let page = try await turns.transport.changes(after: cursor)
+                guard page.cursor >= cursor, !page.more || page.cursor > cursor else { throw MatchError.invalid }
+                var failed = false
+                for id in page.ids {
+                    do { try await refresh(id) } catch { failed = true }
+                }
                 guard turns.active, !Task.isCancelled else { return }
-                if try turns.store.summary(key)?.archived == true && !unfinished.contains(key) {
-                    matchNotes[key] = nil
-                    continue
-                }
-                do {
-                    let updated = try await turns.refresh(key)
-                    guard turns.active else { return }
-                    matchNotes[key] = nil
-                    if let updated { try applyUpdate(updated) }
-                } catch {
-                    if turns.active {
-                        // Delivery can succeed even if finalization or cleanup fails.
-                        let saved = try? turns.store.summary(key)
-                        let cleanup = saved?.archived == true && saved?.finalizationPending != true
-                        let note = (error as? ChallengeError)?.errorDescription ?? (error as? MatchError)?.errorDescription
-                        matchNotes[key] = cleanup ? nil : (note ?? "Match sync paused. Tap to retry.")
-                        if let saved { try applyUpdate(saved) }
-                    }
-                }
+                if failed { break }
+                cursor = page.cursor
+                UserDefaults.standard.set(cursor, forKey: key)
+                if !page.more { break }
             }
+            if turns.active { networkNote = nil }
         } catch {
-            if turns.active { networkNote = error.localizedDescription }
+            if turns.active && id == nil && !Task.isCancelled { networkNote = error.localizedDescription }
         }
     }
 
@@ -159,43 +116,24 @@ extension Arena {
     }
 
     func routeIfPossible() {
-        guard foreground, canOpenGameCenterRequest else { return }
-        if let invite = center.pendingInvite {
-            center.pendingInvite = nil
-            openLive(Player(invite.sender), invitation: invite)
+        guard foreground else { return }
+        switch screen {
+        case .menu, .tutorial: break
+        default: return
+        }
+        if pendingFriends {
+            pendingFriends = false
+            screen = .menu
+            tab = .friends
+            friendProfile = nil
             return
         }
         guard let route = pendingRoute, route.owner == me.id,
               let record = try? store?.summary(route.id) else { return }
         pendingRoute = nil
         tab = .home
-        // Asynchronous result review expects to return to the menu that opened it.
         if case .tutorial = screen { screen = .menu }
         open(record)
-    }
-
-    func openLive(_ friend: Player, plan: MatchPlan? = nil, board: Board? = nil, invitation: GKInvite? = nil) {
-        guard center.available, let player = center.players[friend.id], let store else {
-            issue = "Reconnect to Game Center and try again."
-            return
-        }
-        guard live == nil || live?.phase == .closed else {
-            issue = "Your previous live match is still exchanging results."
-            return
-        }
-        let room = LiveRoom(me: me, friend: friend, plan: plan, board: board)
-        room.start = { [weak self, weak room] game, board, time in
-            guard let self, self.foreground, case .lobby(let visible) = self.screen, visible === room else { return false }
-            self.play(game, board: board, start: time)
-            if case .playing = self.screen { return true }
-            return false
-        }
-        room.persist = { [weak self] match in self?.resolveLive(match, store: store) }
-        room.warning = { [weak self] in self?.feedback(.warning) }
-        cloud.stop()
-        live = room
-        screen = .lobby(room)
-        Task { await room.connect(player: player, invitation: invitation) }
     }
 
     func open(_ record: MatchRecord) {
@@ -216,15 +154,15 @@ extension Arena {
             defer { if turns.active { finding = false } }
             do {
                 let record = try await turns.create(friend: setup.opponent, config: config, board: board,
-                                                    rank: rank, rematchID: setup.rematchID)
+                                                    rank: rank, rematchID: setup.rematchID, live: setup.mode == .live)
                 guard turns.active else { return }
                 reloadRows()
-                if case .menu = screen, tab == .home { open(record) }
-            } catch {
-                if turns.active {
-                    reloadRows()
-                    report(error)
+                if case .menu = screen, tab == .home {
+                    open(record)
+                    if setup.mode == .live { await playTurn(record.id) }
                 }
+            } catch {
+                if turns.active { reloadRows(); report(error) }
             }
         }
     }
@@ -236,7 +174,6 @@ extension Arena {
             setup.rematchID = record.id
         } else if mode.isFriend {
             guard let friend = record.opponent else { report(MatchError.unavailable); return }
-            do { try await center.locate(friend) } catch { report(error); return }
             setup.opponent = friend
         }
         guard case .results(let visible, _) = screen, visible.record.id == record.id, !Task.isCancelled else { return }
@@ -248,12 +185,31 @@ extension Arena {
         do {
             let (game, board) = try await turns.claim(id)
             guard foreground, case .turn(let visible) = screen, visible == id, turns.active else { return }
-            play(game, board: board)
+            if game.record.plan.mode == .live { try openLive(game, board: board) }
+            else { play(game, board: board) }
         } catch {
-            if turns.active {
-                report(error)
-                await sync(id)
-            }
+            if turns.active { report(error); await sync(id) }
         }
+    }
+
+    private func openLive(_ game: SavedMatch, board: Board) throws {
+        guard let api = center.api, let store, let friend = game.record.opponent,
+              let attempt = game.record.claimID, live == nil || live?.phase == .closed else { throw MatchError.unavailable }
+        let host = game.record.hostID == me.id
+        let channel = try LiveSocket(api: api, id: game.record.id, attempt: attempt)
+        let room = LiveRoom(me: me, friend: friend, plan: host ? game.record.plan : nil, board: host ? board : nil)
+        room.start = { [weak self, weak room] incoming, board, time in
+            guard let self, self.foreground, self.store === store, game.record.plan == incoming.record.plan,
+                  case .lobby(let visible) = self.screen, visible === room else { return false }
+            self.play(game, board: board, start: time)
+            if case .playing = self.screen { return true }
+            return false
+        }
+        room.persist = { [weak self] match in self?.resolveLive(match, store: store) }
+        room.warning = { [weak self] in self?.feedback(.warning) }
+        cloud.stop()
+        live = room
+        screen = .lobby(room)
+        room.connect(channel)
     }
 }

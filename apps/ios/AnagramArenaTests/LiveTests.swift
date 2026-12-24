@@ -1,5 +1,4 @@
 import Foundation
-import GameKit
 import SwiftUI
 import Testing
 import UIKit
@@ -10,11 +9,9 @@ private final class TestChannel: LiveChannel {
     var packets: [Data] = []
     var closed = false
 
-    func sendData(toAllPlayers data: Data, with mode: GKMatch.SendDataMode) throws {
+    func send(_ data: Data) throws {
         if closed { throw URLError(.networkConnectionLost) }
-        let packet = try LivePacket.decode(data)
-        if case .progress = packet.message { #expect(mode == .unreliable) }
-        else { #expect(mode == .reliable) }
+        _ = try LivePacket.decode(data)
         packets.append(data)
     }
 
@@ -221,7 +218,7 @@ struct LiveTests {
         pair.guest.finish(try pair.completed(#require(pair.guestGame)))
         if disconnected { pair.host.disconnected() }
 
-        // On resuming, GameKit can deliver queued callbacks before the timer wakes.
+        // On resuming, the socket can deliver queued callbacks before the timer wakes.
         pair.advance(disconnected ? 8 : 12.1, tick: false)
         try await pair.deliver()
         pair.host.tick()
@@ -279,13 +276,12 @@ struct LiveTests {
         #expect(throws: MatchError.self) { try LivePacket.decode(Data(repeating: 0, count: 64_001)) }
         let start = Date.now
         let round = SharedRound(result: Performance(start: start, elapsedMS: 60_000),
-                                tape: Data(repeating: 1, count: MatchWire.capacity))
+                                tape: Data(repeating: 1, count: 128 * 1024))
         let final = try LivePacket.final(id: plan.id, round: round)
-        guard case .result(let bytes) = try LivePacket.decode(final).message else {
+        guard case .result(let recovered) = try LivePacket.decode(final).message else {
             Issue.record("Missing final")
             return
         }
-        let recovered = try MatchWire.decode(SharedRound.self, from: bytes)
         #expect(recovered.tape == nil && recovered.result == round.result)
     }
 

@@ -5,16 +5,16 @@
 //  Created by Chris Voon on 12/17/26.
 //
 
-import CloudKit
+import AuthenticationServices
 import SwiftUI
 
 struct ContentView: View {
+    let notifications: Notifications
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var arena = Arena()
 
     var body: some View {
-        @Bindable var center = arena.center
         ZStack {
             ArenaBackdrop().zIndex(-1)
             switch arena.screen {
@@ -30,6 +30,7 @@ struct ContentView: View {
                         if let player = arena.friendProfile { RivalryView(friend: player) }
                         else { FriendsView() }
                     }
+                    .badge(arena.center.contacts.received.count)
                     Tab("Career", systemImage: "chart.bar.fill", value: Arena.Tab.career) {
                         CareerView()
                     }
@@ -64,8 +65,21 @@ struct ContentView: View {
         .preferredColorScheme(.dark)
         .sensoryFeedback(.impact(weight: .light, intensity: 0.45), trigger: arena.taps)
         .sensoryFeedback(.impact(weight: .light, intensity: 0.9), trigger: arena.accents)
-        .task { arena.launch() }
-        .sheet(item: $center.sheet) { sheet in sheet }
+        .task {
+            arena.launch()
+            arena.notifications = notifications
+            notifications.attach(arena)
+            arena.routeIfPossible()
+        }
+        .onOpenURL { url in
+            guard let token = FriendLink.token(in: url) else { return }
+            arena.pendingFriendLink = token
+            arena.pendingFriends = true
+            arena.routeIfPossible()
+        }
+        .onChange(of: arena.center.player?.id) { _, player in
+            Task { await notifications.register(ask: player != nil) }
+        }
         .onChange(of: arena.store?.revision, initial: true) {
             arena.reloadRows()
             arena.cloud.request(arena, delay: .seconds(1))
@@ -78,21 +92,12 @@ struct ContentView: View {
             while !Task.isCancelled {
                 arena.cloud.request(arena)
                 do { try await Task.sleep(for: .seconds(120)) } catch { return }
-                if !arena.matchNotes.isEmpty || arena.activeMatches.contains(where: \.needsTurnRefresh)
-                    || (try? arena.store?.challengeWork().isEmpty) == false {
-                    await arena.sync()
-                }
+                await arena.sync()
             }
         }
-        .onChange(of: arena.cloud.profiles.account) { _, account in
-            // Game Center may sign in before the first iCloud profile check.
-            if account != nil, arena.turns != nil { Task { await arena.sync() } }
-        }
         .task {
-            for await _ in NotificationCenter.default.notifications(named: .CKAccountChanged) {
-                arena.cloud.stop(accountChange: true)
-                arena.accountChanged(arena.center.player)
-                arena.cloud.request(arena)
+            for await _ in NotificationCenter.default.notifications(named: ASAuthorizationAppleIDProvider.credentialRevokedNotification) {
+                await arena.center.refresh()
             }
         }
         .task(id: arena.preferences.sound && phase != .background) {
@@ -108,7 +113,12 @@ struct ContentView: View {
             if phase == .active {
                 arena.retrySaves()
                 arena.routeIfPossible()
-                Task { await arena.sync() }
+                Task {
+                    await arena.center.refresh()
+                    await notifications.register(ask: false)
+                    await arena.sync()
+                    await arena.center.loadFriends()
+                }
             }
         }
         .alert("Anagram Arena", isPresented: Binding(get: { arena.issue != nil }, set: { if !$0 { arena.issue = nil } })) {
@@ -134,5 +144,5 @@ struct ContentView: View {
 }
 
 #Preview {
-    ContentView()
+    ContentView(notifications: Notifications())
 }

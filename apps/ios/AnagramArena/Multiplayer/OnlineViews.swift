@@ -1,129 +1,17 @@
 import SwiftUI
 
 struct Avatar: View {
-    @Environment(Arena.self) private var arena
     let player: Player?
     var size: CGFloat = 44
-    @State private var photo: (id: String, image: UIImage)?
 
     var body: some View {
-        ZStack {
-            Circle().fill(Ink.surface)
-            if let player, let image = photo?.id == player.id ? photo?.image : arena.center.cachedPhoto(for: player.id) {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
+        Circle().fill(Ink.surface)
+            .overlay {
                 Image(systemName: player == nil ? "person.badge.clock.fill" : "person.fill")
                     .font(.system(size: size * 0.44)).foregroundStyle(Ink.secondary)
             }
-        }
-        .frame(width: size, height: size)
-        .clipShape(.circle)
-        .accessibilityHidden(true)
-        .task(id: player.map { "\($0.id)-\(arena.center.players[$0.id] != nil)" }) {
-            if let player, let image = await arena.center.photo(for: player.id), !Task.isCancelled {
-                photo = (player.id, image)
-            }
-        }
-    }
-}
-
-struct AccountAccess: View {
-    @Environment(Arena.self) private var arena
-
-    var body: some View {
-        let center = arena.center
-        VStack(spacing: 8) {
-            if center.restricted {
-                EmptyMessage(symbol: "lock", title: "Multiplayer restricted",
-                             detail: "This Game Center account can play solo but can\u{2019}t join online games.")
-            } else {
-                EmptyMessage(symbol: "person.crop.circle", title: "Connect to Game Center",
-                             detail: "Play against friends and online opponents. Solo Practice is always available without signing in.")
-                Button("Sign in to Game Center") { center.signIn() }
-                    .buttonStyle(KeyStyle(height: 56))
-                if let note = center.authNote {
-                    Text(note).font(.arena(15)).multilineTextAlignment(.center)
-                        .foregroundStyle(Ink.secondary).padding(.top)
-                }
-            }
-        }
-    }
-}
-
-struct FriendsView: View {
-    @Environment(Arena.self) private var arena
-    @State private var query = ""
-    @State private var selected: Player?
-
-    var body: some View {
-        let center = arena.center
-        ScrollView {
-            LazyVStack(spacing: 16) {
-                HStack {
-                    PageHeading(title: "Friends")
-                    if center.player != nil {
-                        IconKey(symbol: "person.badge.plus", label: "Manage friends") { center.manageFriends() }
-                    }
-                }
-                if center.available {
-                    HStack {
-                        Image(systemName: "magnifyingglass").foregroundStyle(Ink.secondary)
-                        TextField("Search friends", text: $query)
-                            .autocorrectionDisabled()
-                            .font(.arena(17))
-                    }
-                    .padding(14).background(Ink.deep.opacity(0.65), in: .rect(cornerRadius: 14))
-                    switch center.friends {
-                    case .unloaded:
-                        ProgressView("Finding friends").padding()
-                    case .failed(let note):
-                        EmptyMessage(symbol: "person.2.slash", title: "Friends unavailable", detail: note)
-                        Button("Try again") { Task { await center.loadFriends() } }.font(.arenaBold(18))
-                    case .loaded(let friends):
-                        friendRows(friends)
-                    }
-                } else {
-                    AccountAccess()
-                }
-            }
-            .padding(20).frame(maxWidth: 520)
-        }
-        .background { ArenaBackdrop() }
-        .scrollDismissesKeyboard(.immediately)
-        .refreshable { await arena.center.loadFriends() }
-        .task(id: center.available ? center.player?.id : nil) { await center.loadFriends() }
-        .confirmationDialog(selected?.name ?? "Challenge", isPresented: Binding(
-            get: { selected != nil }, set: { if !$0 { selected = nil } }), titleVisibility: .visible, presenting: selected
-        ) { friend in
-            Button("Asynchronous challenge") { arena.screen = .setup(Setup(mode: .friend, opponent: friend)) }
-            Button("Live match") { arena.screen = .setup(Setup(mode: .live, opponent: friend)) }
-        }
-    }
-
-    @ViewBuilder private func friendRows(_ friends: [Player]) -> some View {
-        let list = friends.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
-        if list.isEmpty {
-            EmptyMessage(symbol: "person.2", title: query.isEmpty ? "No friends available" : "No matches",
-                         detail: query.isEmpty ? "Add Game Center friends who also share their friends list with Anagram Arena." : "Try another nickname.")
-        }
-        ForEach(list) { player in
-            HStack {
-                Button { arena.friendProfile = player } label: {
-                    HStack(spacing: 12) {
-                        Avatar(player: player)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(player.name).font(.arenaBold(18)).lineLimit(1)
-                            Text("Head-to-head").font(.arena(14)).foregroundStyle(Ink.secondary)
-                        }
-                        Spacer()
-                    }.contentShape(.rect)
-                }.buttonStyle(.plain)
-                Button("Challenge") { selected = player }.foregroundStyle(Ink.mint).font(.arenaBold(16))
-            }
-            .padding(.vertical, 4)
-            .padding(.bottom, 10)
-            .overlay(alignment: .bottom) { ArenaRule() }
-        }
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
     }
 }
 
@@ -143,7 +31,7 @@ struct LiveLobby: View {
             }
             Spacer()
             switch room.phase {
-            case .connecting: ProgressView("Connecting to Game Center")
+            case .connecting: ProgressView("Connecting to live game")
             case .checking: ProgressView("Checking the board")
             case .ready:
                 if room.ready {
@@ -228,12 +116,12 @@ extension MatchRecord {
     var status: String {
         switch phase {
         case .sending: "Sending"
-        case .ready: plan.mode == .friend ? "Ready" : "Your turn"
+        case .ready: plan.mode.isFriend ? "Ready" : "Your turn"
         case .claimedElsewhere: "In progress"
         case .invited: "Invitation"
         case .playing: "Playing"
-        case .submitting: challenge == nil ? "Sending result" : "Saved here"
-        case .waiting: challenge != nil ? "Sent" : opponent == nil ? "Matching" : "Waiting"
+        case .submitting: plan.mode == .friend ? "Saved here" : "Sending result"
+        case .waiting: plan.mode == .friend ? "Sent" : opponent == nil ? "Matching" : "Waiting"
         case .completed: outcome?.rawValue ?? (hasForfeit ? "Forfeit" : "Finished")
         case .interrupted: "Unconfirmed"
         case .declining: "Declining"
@@ -269,7 +157,7 @@ struct TurnView: View {
                 let plan = record.plan
                 ArenaCaption(text: plan.mode.title)
                 Avatar(player: record.opponent, size: 86)
-                Text(record.opponent?.name ?? (record.challenge == nil ? "Online opponent" : "Your friend"))
+                Text(record.opponent?.name ?? "Online opponent")
                     .font(.arenaBold(28)).minimumScaleFactor(0.75)
                 Text("\(plan.config.size) letters  \u{00b7}  \(plan.config.duration)  \u{00b7}  \(plan.preview)")
                     .font(.arenaBold(19)).foregroundStyle(Ink.lime)
@@ -278,7 +166,7 @@ struct TurnView: View {
                     .lineLimit(1).minimumScaleFactor(0.8)
                 VStack(spacing: 6) {
                     Text(message(record)).font(.arena(17))
-                    if record.challenge != nil && (record.phase == .ready || record.phase == .invited) {
+                    if plan.mode == .friend && (record.phase == .ready || record.phase == .invited) {
                         Text("One attempt. The clock keeps running if you leave the app.")
                             .font(.arena(16)).foregroundStyle(Ink.secondary)
                     }
@@ -287,7 +175,7 @@ struct TurnView: View {
                     Text(note).font(.arena(14)).foregroundStyle(Ink.coral)
                 }
                 if arena.turns == nil {
-                    Text("Reconnect to Game Center to continue.").font(.arena(16)).foregroundStyle(Ink.mint)
+                    Text("Sign in to continue.").font(.arena(16)).foregroundStyle(Ink.mint)
                 } else if busy {
                     ProgressView().frame(height: 56)
                 } else {
@@ -305,9 +193,12 @@ struct TurnView: View {
     private func message(_ record: MatchRecord) -> String {
         if record.phase == .sending { return "The challenge is saved. Reconnect to finish sending it." }
         if record.phase == .declining { return "Decline saved. Reconnect to finish sending it." }
-        if record.challenge != nil {
+        if record.plan.mode == .live && (record.phase == .ready || record.phase == .invited) {
+            return "Join your friend in the live lobby. Both players must be ready before the countdown."
+        }
+        if record.plan.mode == .friend {
             switch record.phase {
-            case .invited: return "Accept now and play when you\u{2019}re ready. Both players need iCloud."
+            case .invited: return "Accept now and play when you\u{2019}re ready."
             case .ready:
                 return record.hostID == record.me.id
                     ? "Invitation sent. You can play now."
@@ -320,16 +211,15 @@ struct TurnView: View {
         if record.phase == .claimedElsewhere {
             return "This turn is reserved on another device. Open Anagram Arena there to finish or send your round."
         }
-        if record.phase == .waiting { return "We\u{2019}ll let you know when it\u{2019}s your turn." }
-        let state = record.opponentPlayed == true ? "Your opponent has played." : "Your opponent hasn\u{2019}t played yet."
-        return state + " You get one attempt. The clock keeps running if you leave the app."
+        if record.phase == .waiting { return "Waiting for your opponent to finish." }
+        return "You get one attempt. The clock keeps running if you leave the app."
     }
 
     @ViewBuilder private func actions(_ record: MatchRecord) -> some View {
         if record.phase == .invited {
             Button("Accept challenge") { respond(true) }.buttonStyle(KeyStyle())
         } else if record.phase == .ready {
-            Button("Start round") {
+            Button(record.plan.mode == .live ? "Join lobby" : "Start round") {
                 busy = true
                 Task { await arena.playTurn(id); busy = false }
             }

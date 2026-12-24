@@ -1,18 +1,14 @@
 import Foundation
-import GameKit
 import Observation
-import Synchronization
 
 @MainActor
 protocol LiveChannel: AnyObject {
-    func sendData(toAllPlayers data: Data, with mode: GKMatch.SendDataMode) throws
+    func send(_ data: Data) throws
     func disconnect()
 }
 
-extension GKMatch: LiveChannel {}
-
 @Observable
-final class LiveRoom: NSObject, GKMatchDelegate {
+final class LiveRoom {
     enum Phase { case connecting, checking, ready, syncing, countdown, playing, exchanging, closed }
 
     let me: Player
@@ -31,8 +27,6 @@ final class LiveRoom: NSObject, GKMatchDelegate {
     private var now: Double { (clock() - origin) / .seconds(1) }
     private var board: Board?
     private var link: (any LiveChannel)?
-    // GameKit asks for a synchronous decision on its delegate queue.
-    private nonisolated let allowReinvite = Mutex(false)
     private var samples = ClockSamples()
     private var scheduled: Double?
     private var loading = false
@@ -64,47 +58,16 @@ final class LiveRoom: NSObject, GKMatchDelegate {
         host = plan != nil
     }
 
-    func connect(player: GKPlayer, invitation: GKInvite?) async {
-        guard phase == .connecting, player.gamePlayerID == friend.id else { return }
-        let maker = GKMatchmaker.shared()
+    func connect(_ socket: LiveSocket) {
+        guard phase == .connecting else { return }
+        link = socket
+        socket.open(self)
         tickTask = Task { [weak self] in
             while !Task.isCancelled, let next = self?.nextTick {
                 do { try await Task.sleep(until: next, clock: .continuous) } catch { return }
                 self?.tick()
             }
         }
-        do {
-            let match: GKMatch
-            if let invitation {
-                match = try await maker.match(for: invitation)
-            } else {
-                let request = GKMatchRequest()
-                request.minPlayers = 2
-                request.maxPlayers = 2
-                request.recipients = [player]
-                request.playerGroup = 3
-                request.inviteMessage = "Join a live Anagram Arena match."
-                request.recipientResponseHandler = { [weak self] _, response in
-                    guard response != .accepted else { return }
-                    Task { @MainActor in self?.fail("The live invitation wasn\u{2019}t accepted.") }
-                }
-                match = try await maker.findMatch(for: request)
-            }
-            guard phase == .connecting else { match.disconnect(); return }
-            link = match
-            match.delegate = self
-            connectedIfReady(match)
-        } catch { fail(error.localizedDescription) }
-    }
-
-    private func connectedIfReady(_ match: GKMatch) {
-        guard match.expectedPlayerCount == 0, !match.players.isEmpty else { return }
-        guard match.players.count == 1, match.players[0].gamePlayerID == friend.id else {
-            fail("This connection isn\u{2019}t with the invited friend.")
-            return
-        }
-        if phase == .connecting { GKMatchmaker.shared().finishMatchmaking(for: match) }
-        connected(match)
     }
 
     func connected(_ channel: any LiveChannel) {
@@ -116,7 +79,7 @@ final class LiveRoom: NSObject, GKMatchDelegate {
             phase = .checking
             if host, let plan { send(.plan(plan)) }
         } else if started {
-            send(.progress(sent))
+            if sent.sequence > 0 { send(.progress(sent)) }
             if let finalData { sendFinal(finalData) }
         }
     }
@@ -145,7 +108,7 @@ final class LiveRoom: NSObject, GKMatchDelegate {
         guard let link, let plan, phase != .closed else { return }
         do {
             let packet = LivePacket(id: plan.id, message: message)
-            try link.sendData(toAllPlayers: packet.encoded(), with: packet.limit == 1_000 ? .unreliable : .reliable)
+            try link.send(packet.encoded())
         } catch {
             if started { disconnected() }
             else { fail(error.localizedDescription) }
@@ -161,7 +124,7 @@ final class LiveRoom: NSObject, GKMatchDelegate {
     private func receive(_ packet: LivePacket) async throws {
         if phase == .closed, remote != nil, packet.id == plan?.id, case .result = packet.message {
             let receipt = try LivePacket(id: packet.id, message: .receipt).encoded()
-            try link?.sendData(toAllPlayers: receipt, with: .reliable)
+            try link?.send(receipt)
             return
         }
         guard phase != .closed else { return }
@@ -250,7 +213,6 @@ final class LiveRoom: NSObject, GKMatchDelegate {
             return
         }
         started = true
-        allowReinvite.withLock { $0 = true }
         phase = .playing
     }
 
@@ -281,11 +243,11 @@ final class LiveRoom: NSObject, GKMatchDelegate {
 
     private func sendFinal(_ data: Data) {
         lastRetry = now
-        do { try link?.sendData(toAllPlayers: data, with: .reliable) }
+        do { try link?.send(data) }
         catch { disconnected() }
     }
 
-    // GameKit callbacks can run before the first timer tick after suspension.
+    // A socket callback can run before the first timer tick after suspension.
     // Expire transport only; the local round still runs to its own deadline.
     private func checkDeliveryWindow() -> Bool {
         guard !expired else { return false }
@@ -296,7 +258,6 @@ final class LiveRoom: NSObject, GKMatchDelegate {
         expired = true
         reconnecting = false
         disconnectedAt = nil
-        allowReinvite.withLock { $0 = false }
         link?.disconnect()
         link = nil
         resolveIfPossible()
@@ -322,7 +283,6 @@ final class LiveRoom: NSObject, GKMatchDelegate {
         }
         guard expired || acknowledged else { return }
         // Leave the channel alive briefly for a duplicate final and its ACK.
-        allowReinvite.withLock { $0 = false }
         phase = .closed
         tickTask?.cancel()
         let channel = link
@@ -354,7 +314,7 @@ final class LiveRoom: NSObject, GKMatchDelegate {
             }
         case .playing, .exchanging:
             guard checkDeliveryWindow() else { return }
-            if phase == .playing, now - lastProgress > 1 {
+            if phase == .playing, sent.sequence > 0, now - lastProgress > 1 {
                 lastProgress = now
                 send(.progress(sent))
             }
@@ -390,33 +350,10 @@ final class LiveRoom: NSObject, GKMatchDelegate {
     }
 
     private func close() {
-        if phase == .connecting { GKMatchmaker.shared().cancel() }
-        allowReinvite.withLock { $0 = false }
         phase = .closed
         tickTask?.cancel()
         link?.disconnect()
         link = nil
     }
 
-    nonisolated func match(_ match: GKMatch, didReceive data: Data, fromRemotePlayer player: GKPlayer) {
-        Task { @MainActor in
-            await self.receive(data, from: player.gamePlayerID, via: match)
-        }
-    }
-
-    nonisolated func match(_ match: GKMatch, player: GKPlayer, didChange state: GKPlayerConnectionState) {
-        Task { @MainActor in
-            guard match === self.link, player.gamePlayerID == self.friend.id else { return }
-            if state == .connected { self.connectedIfReady(match) }
-            if state == .disconnected { self.disconnected() }
-        }
-    }
-
-    nonisolated func match(_ match: GKMatch, didFailWithError error: Error?) {
-        Task { @MainActor in if match === self.link { self.disconnected() } }
-    }
-
-    nonisolated func match(_ match: GKMatch, shouldReinviteDisconnectedPlayer player: GKPlayer) -> Bool {
-        player.gamePlayerID == friend.id && allowReinvite.withLock { $0 }
-    }
 }

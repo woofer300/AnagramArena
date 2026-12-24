@@ -10,7 +10,7 @@ nonisolated final class MatchEntry {
     var active: Bool
     var opponent: String?
     var dirty: Bool
-    // Local-only outbox for official completion and temporary record cleanup.
+    // Keep the prerelease SwiftData schema readable without deleting old rows.
     var challengeWork: Bool = false
     var summary: Data
 
@@ -114,18 +114,6 @@ final class MatchStore {
     }
 
     func summary(_ id: String) throws -> MatchRecord? { try entry(id)?.read() }
-
-    func challengeWork() throws -> [String] {
-        let owner = scope
-        let query = FetchDescriptor<MatchEntry>(predicate: #Predicate { $0.scope == owner && $0.challengeWork })
-        return try context.fetch(query).map { try $0.read().id }
-    }
-
-    func finishChallengeWork(_ id: String) throws {
-        guard let row = try entry(id), row.challengeWork else { return }
-        row.challengeWork = false
-        try commit()
-    }
 
     func records(active: Bool, opponent: String? = nil, offset: Int = 0, limit: Int = 0) throws -> [MatchRecord] {
         try Self.records(in: context, owner: scope, active: active, opponent: opponent, offset: offset, limit: limit)
@@ -285,8 +273,6 @@ final class MatchStore {
         let old = try entry(record.id)
         if let previous = try old?.read() {
             guard previous.plan == record.plan, previous.me.id == record.me.id,
-                  previous.challenge == record.challenge,
-                  previous.finalizationPending != false || record.finalizationPending == false,
                   previous.local == nil || previous.local == record.local,
                   previous.started == nil || previous.started == record.started,
                   previous.phase != .declined || record.phase == .declined,
@@ -304,9 +290,6 @@ final class MatchStore {
         let key = "\(scope):\(record.id)"
         let row = old ?? MatchEntry(key: key, scope: scope, record: record, summary: summary)
         if old == nil { context.insert(row) }
-        if record.challenge != nil, record.archived, old == nil || row.active {
-            row.challengeWork = true
-        }
         row.summary = summary
         row.active = !record.archived
         row.date = record.date
@@ -369,7 +352,7 @@ final class MatchStore {
     }
 
     /// Also used for upload acknowledgments. Read again now, since the
-    /// bookmark or Game Center outcome might have changed during the request.
+    /// bookmark or match outcome might have changed during the request.
     func incorporate(_ server: SavedMatch) throws -> MatchRecord? {
         let id = server.record.id
         let local = try load(id)

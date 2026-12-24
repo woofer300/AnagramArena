@@ -522,7 +522,7 @@ final class AnagramArenaUITests: XCTestCase {
         let buttons = app.buttons
         XCTAssertTrue(buttons["Settings"].waitForExistence(timeout: 10))
         buttons["Settings"].tap()
-        XCTAssertTrue(app.staticTexts["iCloud"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["History sync"].waitForExistence(timeout: 3))
         snapshot("Settings")
         buttons["Done"].tap()
         XCTAssertTrue(buttons["solo"].waitForExistence(timeout: 4))

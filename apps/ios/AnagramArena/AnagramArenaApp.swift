@@ -9,9 +9,11 @@ import SwiftUI
 
 @main
 struct AnagramArenaApp: App {
+    @UIApplicationDelegateAdaptor(Notifications.self) private var notifications
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ContentView(notifications: notifications)
         }
     }
 }

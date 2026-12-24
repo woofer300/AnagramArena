@@ -2,147 +2,111 @@ import Foundation
 import Testing
 @testable import AnagramArena
 
+/// Exercise two actual SwiftData clients against a shared service. Simulated
+/// lost replies happen after commit, so the app must not start a new attempt.
 @MainActor
-final class TestChallengeCloud: ChallengeTransport {
-    final class Database {
-        var records: [String: ChallengeBlob] = [:]
-        var saves = 0
+final class FriendPort: MatchTransport {
+    struct Game {
+        let plan: MatchPlan
+        var invited: Bool
+        var declined = false
+        var attempts: [String: UUID] = [:]
+        var rounds: [String: SharedRound] = [:]
     }
 
-    let database: Database
-    var owner: String?
+    final class Service {
+        var matches: [String: Game] = [:]
+    }
+
+    let service: Service
+    let me: Player
     var offline = false
     var loseReply = false
-    var failCleanup = false
+    var submissions = 0
+    var listed = true
+    var other: Player { me == challenger ? opponent : challenger }
 
-    init(_ database: Database, owner: String) {
-        self.database = database
-        self.owner = owner
+    init(_ service: Service = Service(), host: Bool = true) {
+        self.service = service
+        me = host ? challenger : opponent
     }
 
-    func account() async throws -> String {
+    private func read(_ id: String) throws -> Game {
         guard !offline else { throw URLError(.notConnectedToInternet) }
-        guard let owner else { throw ChallengeError.account }
-        return owner
+        guard let game = service.matches[id] else { throw MatchError.unavailable }
+        return game
     }
 
-    func fetch(_ name: String) async throws -> ChallengeBlob? {
-        guard !offline else { throw URLError(.notConnectedToInternet) }
-        return database.records[name]
-    }
-
-    func save(_ blob: ChallengeBlob, named name: String, replacing old: ChallengeBlob?) async throws {
-        await Task.yield()
-        guard try await account() == blob.creator, old == nil || old?.creator == owner,
-              database.records[name] == old else { throw ChallengeError.conflict }
-        database.records[name] = blob
-        database.saves += 1
+    private func save(_ game: Game) async throws -> MatchState {
+        service.matches[game.plan.id] = game
         if loseReply { loseReply = false; throw URLError(.networkConnectionLost) }
+        return try await fetch(game.plan.id)
     }
 
-    func remove(_ name: String, creator: String) async throws {
-        guard !failCleanup, try await account() == creator else { throw ChallengeError.retry }
-        if let record = database.records[name] {
-            guard record.creator == creator else { throw ChallengeError.changedAccount }
-            database.records[name] = nil
-        }
+    func create(plan: MatchPlan, opponentID: String?, rematchID: String?) async throws -> MatchState {
+        guard !offline else { throw URLError(.notConnectedToInternet) }
+        if service.matches[plan.id] != nil { return try await fetch(plan.id) }
+        return try await save(Game(plan: plan, invited: opponentID != nil))
+    }
+
+    func changes(after: Int) async throws -> MatchChanges {
+        MatchChanges(ids: listed ? Array(service.matches.keys) : [], cursor: after)
+    }
+
+    func fetch(_ id: String) async throws -> MatchState {
+        let game = try read(id)
+        let done = game.rounds.count == 2
+        return MatchState(plan: game.plan, hostID: challenger.id, opponent: other,
+                          invited: me == opponent && game.invited, declined: game.declined,
+                          attempt: game.attempts[me.id], local: game.rounds[me.id],
+                          rival: done ? game.rounds[other.id] : nil, completed: done ? 1_800_000_000_000 : nil)
+    }
+
+    func respond(_ id: String, accept: Bool) async throws -> MatchState {
+        var game = try read(id)
+        guard me == opponent, game.attempts[me.id] == nil else { throw MatchError.invalid }
+        game.invited = false
+        game.declined = !accept
+        return try await save(game)
+    }
+
+    func start(_ id: String, attempt: UUID) async throws -> MatchState {
+        var game = try read(id)
+        guard !game.declined, me == challenger || !game.invited,
+              game.attempts[me.id] == nil || game.attempts[me.id] == attempt else { throw MatchError.alreadyPlayed }
+        game.attempts[me.id] = attempt
+        return try await save(game)
+    }
+
+    func submit(_ id: String, attempt: UUID, round: SharedRound) async throws -> MatchState {
+        var game = try read(id)
+        guard game.attempts[me.id] == attempt, game.rounds[me.id] == nil else { throw MatchError.invalid }
+        submissions += 1
+        game.rounds[me.id] = round
+        return try await save(game)
     }
 }
 
 @MainActor
 struct ChallengeTests {
-    private let alice = "creator-a"
-    private let bob = "creator-b"
-    private let plan = testMatch().record.plan
-    private let storage = TestChallengeCloud.Database()
-    private var ticket: ChallengeTicket {
-        ChallengeTicket(host: challenger.id, guest: opponent.id, account: alice)
+    @Test func rejectsSpoofedOwnerOrRivalBeforeLocalFinish() async throws {
+        let (board, rank) = try await BoardLibrary.shared.prepare(.standard)
+        let plan = MatchPlan(mode: .friend, config: .standard, board: board, rank: rank)
+        var state = MatchState(plan: plan, hostID: opponent.id, opponent: opponent, invited: true)
+        _ = try await state.validated(id: plan.id, me: challenger)
+        await #expect(throws: MatchError.self) { try await state.validated(id: "different", me: challenger) }
+        await #expect(throws: MatchError.self) { try await state.validated(id: plan.id, me: opponent) }
+        state.rival = SharedRound(result: Performance(start: .now, elapsedMS: 60_000))
+        await #expect(throws: MatchError.self) { try await state.validated(id: plan.id, me: challenger) }
     }
 
-    @Test func sealedDataIsBoundToTheGameSeatAndCreator() throws {
-        let invitation = ticket
-        try invitation.validate(host: challenger.id, guest: opponent.id)
-        #expect(throws: MatchError.invalid) { try invitation.validate(host: challenger.id, guest: "another") }
-        #expect(throws: MatchError.invalid) { try invitation.validate(host: "another", guest: opponent.id) }
-        let claim = ChallengeSlot.reserved(UUID())
-        let blob = try invitation.seal(claim, plan: plan, seat: .host, account: alice)
-        let name = invitation.name(plan.id, .host)
-        #expect(name != invitation.name(plan.id, .guest))
-        #expect(name != ticket.name(plan.id, .host))
-        #expect(!name.contains(plan.id) && !name.contains(alice))
-        #expect(try invitation.open(blob, plan: plan, seat: .host) == claim)
-        #expect(try invitation.seal(claim, plan: plan, seat: .host, account: alice) != blob)
-        #expect(throws: MatchError.invalid) { try invitation.open(blob, plan: plan, seat: .guest) }
-        #expect(throws: ChallengeError.changedAccount) {
-            try invitation.open(ChallengeBlob(creator: bob, sealed: blob.sealed), plan: plan, seat: .host)
-        }
-        var different = plan
-        different.versions.scoring += 1
-        #expect(throws: MatchError.invalid) { try invitation.open(blob, plan: different, seat: .host) }
-        var corrupted = blob.sealed
-        corrupted[corrupted.count - 1] ^= 1
-        #expect(throws: MatchError.invalid) {
-            try invitation.open(ChallengeBlob(creator: alice, sealed: corrupted), plan: plan, seat: .host)
-        }
-    }
-
-    @Test(arguments: [ChallengeSeat.host, .guest])
-    func oneReservationAcrossDevices(seat: ChallengeSeat) async throws {
-        let invitation = ticket
-        let a = TestChallengeCloud(storage, owner: alice)
-        let host = ChallengeMailbox(plan: plan, ticket: invitation, seat: .host, account: alice, cloud: a)
-        let b = TestChallengeCloud(storage, owner: bob)
-        let guest = ChallengeMailbox(plan: plan, ticket: invitation, seat: .guest, account: bob, cloud: b)
-        await #expect(throws: ChallengeError.missing) { try await guest.reserve(UUID()) }
-        try await host.prepareInvitation()
-        try await host.prepareInvitation()
-        let box = seat == .host ? host : guest
-        let first = UUID(), second = UUID()
-        async let claimA: Void? = try? box.reserve(first)
-        async let claimB: Void? = try? box.reserve(second)
-        let results = await [claimA, claimB]
-        #expect(results.compactMap { $0 }.count == 1)
-        let winner = results[0] != nil ? first : second
-        try await box.reserve(winner)
-        #expect(try await box.ownSlot() == .reserved(winner))
-        #expect(storage.saves == 2)
-        if seat == .guest {
-            await #expect(throws: MatchError.alreadyPlayed) { try await guest.decline() }
-        }
-    }
-
-    @Test func durableResultSurvivesLostResponseAndOversizedTape() async throws {
-        let cloud = TestChallengeCloud(storage, owner: alice)
-        let host = ChallengeMailbox(plan: plan, ticket: ticket, seat: .host, account: alice, cloud: cloud)
-        let token = UUID()
-        try await host.prepareInvitation()
-        try await host.reserve(token)
-        let result = Performance(start: .now, elapsedMS: 60_000)
-        let round = SharedRound(result: result, tape: Data(repeating: 17, count: MatchWire.capacity))
-        await #expect(throws: MatchError.invalid) { try await host.submit(round, token: UUID()) }
-        cloud.loseReply = true
-        await #expect(throws: URLError.self) { try await host.submit(round, token: token) }
-        try await host.submit(round, token: token)
-        #expect(try await host.ownSlot() == .submitted(token, SharedRound(result: result)))
-        #expect(storage.saves == 3)
-        await #expect(throws: MatchError.invalid) {
-            try await host.submit(SharedRound(result: Performance(start: .now, forfeited: true)), token: token)
-        }
-        await #expect(throws: MatchError.alreadyPlayed) { try await host.reserve(token) }
-    }
-
-    @Test func acceptedDeclineIsExclusiveAndCannotForkIntoAnotherEnvironment() async throws {
-        let invitation = ticket
-        let host = ChallengeMailbox(plan: plan, ticket: invitation, seat: .host, account: alice,
-                                    cloud: TestChallengeCloud(storage, owner: alice))
-        let guest = ChallengeMailbox(plan: plan, ticket: invitation, seat: .guest, account: bob,
-                                     cloud: TestChallengeCloud(storage, owner: bob))
-        await #expect(throws: ChallengeError.missing) { try await guest.decline() }
-        #expect(storage.records.isEmpty)
-        try await host.prepareInvitation()
-        try await guest.decline()
-        try await guest.decline()
-        await #expect(throws: MatchError.alreadyPlayed) { try await guest.reserve(UUID()) }
-        #expect(storage.saves == 2)
+    @Test func linksAndPushesCannotRedirectToAnArbitraryHostOrPath() throws {
+        let site = try #require(FriendLink.site)
+        let token = String(repeating: "Z", count: 43)
+        #expect(FriendLink.token(in: try #require(URL(string: site.absoluteString + "#" + token))) == token)
+        #expect(FriendLink.token(in: try #require(URL(string: "https://other.example/invite/#" + token))) == nil)
+        #expect(FriendLink.token(in: site) == nil)
+        #expect(PushRoute(["owner": "p1", "kind": "live", "matchID": "../me"]) == nil)
+        #expect(PushRoute(["owner": "p1", "kind": "request"])?.owner == "p1")
     }
 }

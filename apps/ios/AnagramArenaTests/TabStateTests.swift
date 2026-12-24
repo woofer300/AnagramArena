@@ -1,5 +1,4 @@
 import Foundation
-import GameKit
 import SwiftData
 import SwiftUI
 import Testing
@@ -10,12 +9,12 @@ struct TabStateTests {
     @Test func friendsKeepEmptyAndPopulatedResultsDuringRefresh() async {
         let arena = Arena()
         let center = arena.center
-        center.updateAccount(challenger, restricted: false)
+        center.updateAccount(challenger)
         await center.loadFriends {
             #expect(center.friends == .unloaded)
             return []
         }
-        center.updateAccount(Player(id: challenger.id, name: "New nickname"), restricted: false)
+        center.updateAccount(Player(id: challenger.id, name: "New nickname"))
         await center.loadFriends {
             #expect(center.friends == .loaded([]))
             try await render(FriendsView().environment(arena), name: "Friends empty during refresh")
@@ -35,8 +34,8 @@ struct TabStateTests {
     }
 
     @Test func firstFailureIsRetryableAndRevokedAccessDropsCachedFriends() async {
-        let center = GameCenter()
-        center.updateAccount(challenger, restricted: false)
+        let center = ArenaAccount()
+        center.updateAccount(challenger)
         await center.loadFriends { throw MatchError.unavailable }
         #expect(center.friends == .failed(MatchError.unavailable.localizedDescription))
         await center.loadFriends {
@@ -44,7 +43,7 @@ struct TabStateTests {
             return [opponent]
         }
         #expect(center.friends == .loaded([opponent]))
-        await center.loadFriends { throw GKError(.friendListDenied) }
+        await center.loadFriends { throw ServiceError(status: 401, message: "Sign in again.") }
         guard case .failed = center.friends else {
             Issue.record("Revoked friends permission left the old list visible"); return
         }
@@ -53,16 +52,16 @@ struct TabStateTests {
     }
 
     @Test func oldRequestCannotPublishAfterSigningBackIntoSameAccount() async {
-        let center = GameCenter()
-        center.updateAccount(challenger, restricted: false)
+        let center = ArenaAccount()
+        center.updateAccount(challenger)
         await center.loadFriends { [opponent] }
         await center.loadFriends {
-            center.updateAccount(nil, restricted: false)
+            center.updateAccount(nil)
             #expect(center.friends == .unloaded)
-            center.updateAccount(opponent, restricted: false)
+            center.updateAccount(opponent)
             await center.loadFriends { [challenger] }
             #expect(center.friends == .loaded([challenger]))
-            center.updateAccount(challenger, restricted: false)
+            center.updateAccount(challenger)
             #expect(center.friends == .unloaded)
             await center.loadFriends { [] }
             return [opponent]
@@ -73,7 +72,7 @@ struct TabStateTests {
     @Test func tabSnapshotsFollowResultsAndAccountNotViewLifetime() async throws {
         let arena = Arena()
         let container = try MatchStore.open(inMemory: true)
-        arena.restore(MatchStore(container: container, scope: arena.cloud.profiles.scope(Player.guest.id)))
+        arena.restore(MatchStore(container: container, scope: Player.guest.id))
         arena.accountChanged(challenger)
         let store = try #require(arena.store)
         #expect(store.activeRows.value == [] && store.recentRows.value == [] && store.historyIsEmpty)

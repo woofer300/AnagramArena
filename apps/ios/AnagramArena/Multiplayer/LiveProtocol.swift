@@ -55,7 +55,7 @@ nonisolated struct LivePacket: Codable, Sendable {
         case probe(Double), echo(Double, Double)
         case prepare(Double), scheduled, go
         case progress(LiveProgress)
-        case result(Data), receipt
+        case result(SharedRound), receipt
     }
 
     let id: String
@@ -80,15 +80,15 @@ nonisolated struct LivePacket: Codable, Sendable {
     }
 
     @concurrent
-    static func checkedResult(_ data: Data, plan: MatchPlan, board: Board) async throws -> SharedRound {
-        try MatchWire.decode(SharedRound.self, from: data).checked(plan: plan, board: board)
+    static func checkedResult(_ round: SharedRound, plan: MatchPlan, board: Board) async throws -> SharedRound {
+        try round.checked(plan: plan, board: board)
     }
 
     static func final(id: String, round: SharedRound) throws -> Data {
-        if let complete = try? LivePacket(id: id, message: .result(MatchWire.encode(round))).encoded() {
+        if let complete = try? LivePacket(id: id, message: .result(round)).encoded() {
             return complete
         }
-        let essential = try MatchWire.encode(SharedRound(result: round.result))
+        let essential = SharedRound(result: round.result)
         return try LivePacket(id: id, message: .result(essential)).encoded()
     }
 }
