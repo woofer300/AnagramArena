@@ -5,8 +5,13 @@
   "compatibility_date": "2026-08-01",
   "compatibility_flags": ["nodejs_compat"],
   "vars": {
-    "APPLE_CLIENT_ID": "com.chrisvoon.AnagramArena"
+    "APPLE_CLIENT_ID": "com.chrisvoon.AnagramArena",
+    "APNS_ENVIRONMENT": "sandbox"
   },
+  "triggers": { "crons": ["* * * * *"] },
+  "ratelimits": [
+    { "name": "SOCIAL_LIMIT", "namespace_id": "1001", "simple": { "limit": 40, "period": 60 } }
+  ],
   "d1_databases": [
     {
       "binding": "DB",

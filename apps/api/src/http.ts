@@ -9,6 +9,10 @@ export type Bindings = {
   APPLE_TEAM_ID?: string;
   APPLE_KEY_ID?: string;
   APPLE_PRIVATE_KEY?: string;
+  SOCIAL_LIMIT: RateLimit;
+  APNS_KEY_ID?: string;
+  APNS_PRIVATE_KEY?: string;
+  APNS_ENVIRONMENT: "sandbox" | "production";
 };
 
 export type ArenaEnv = {

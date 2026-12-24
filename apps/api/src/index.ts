@@ -5,7 +5,9 @@ import { HTTPException } from "hono/http-exception";
 import { ZodError } from "zod";
 import { history } from "./archive";
 import { auth } from "./auth";
-import type { ArenaEnv } from "./http";
+import { friends } from "./friends";
+import type { ArenaEnv, Bindings } from "./http";
+import { deliver, registrations } from "./push";
 
 const app = new Hono<ArenaEnv>().basePath("/v1");
 app.onError((error, c) => {
@@ -27,5 +29,10 @@ app.use("*", async (c, next) => {
   await next();
 });
 app.route("/archive", history);
+app.route("/", friends);
+app.route("/devices", registrations);
 
-export default app;
+export default {
+  fetch: app.fetch,
+  scheduled: (_event: ScheduledController, env: Bindings, ctx: ExecutionContext) => ctx.waitUntil(deliver(env)),
+};

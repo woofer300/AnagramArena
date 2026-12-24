@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { build } from "esbuild";
-import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { exportJWK, exportPKCS8, generateKeyPair, SignJWT } from "jose";
 import { Miniflare, Response } from "miniflare";
 import { afterAll, beforeAll, expect } from "vitest";
 
@@ -19,6 +19,7 @@ export async function authorization(subject: string, client = audience) {
 }
 
 export let worker: Miniflare;
+export const pushes: { owner: string; kind: string; matchID: string | null }[] = [];
 
 beforeAll(async () => {
   const bundle = await build({
@@ -26,6 +27,8 @@ beforeAll(async () => {
     external: ["cloudflare:*", "node:*"], write: false,
   });
   const jwk = await exportJWK(keys.publicKey);
+  const signing = await generateKeyPair("ES256", { extractable: true });
+  const pem = await exportPKCS8(signing.privateKey);
   worker = new Miniflare({
     cf: false,
     workers: [{
@@ -35,12 +38,25 @@ beforeAll(async () => {
           mainModule: "index.js", modulesRoot: process.cwd(),
           modules: { "index.js": { type: "esm", contents: bundle.outputFiles[0]!.text } },
         },
-        env: { DB: { type: "d1", id: "test" }, APPLE_CLIENT_ID: { type: "text", value: audience } },
+        env: {
+          DB: { type: "d1", id: "test" },
+          APPLE_CLIENT_ID: { type: "text", value: audience },
+          APPLE_TEAM_ID: { type: "text", value: "test-team" },
+          APNS_PRIVATE_KEY: { type: "text", value: pem },
+          APNS_KEY_ID: { type: "text", value: "test-key" },
+          APNS_ENVIRONMENT: { type: "text", value: "sandbox" },
+          SOCIAL_LIMIT: { type: "rate-limit", namespace: "1001", simple: { limit: 40, period: 60 } },
+        },
       },
       dev: {
         outboundService: {
           type: "fetcher",
-          handler(request) {
+          async handler(request) {
+            if (request.url.startsWith("https://api.sandbox.push.apple.com/3/device/")) {
+              if (request.headers.get("apns-topic") !== audience) return new Response(null, { status: 403 });
+              pushes.push(await request.json() as typeof pushes[number]);
+              return new Response(null);
+            }
             if (request.url !== "https://appleid.apple.com/auth/keys") throw Error("Unexpected outbound request");
             return Response.json({ keys: [{ ...jwk, kid: "test", alg: "RS256" }] });
           },
@@ -77,4 +93,9 @@ export async function player(name: string) {
   );
   await json("/me", token, "PATCH", { name });
   return { id: player.id, name, token };
+}
+
+export async function befriend(a: { id: string; token: string }, b: { id: string; token: string }) {
+  await json(`/friends/${b.id}`, a.token, "POST");
+  await json(`/friends/${a.id}/accept`, b.token, "POST");
 }
