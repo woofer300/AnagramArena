@@ -2,7 +2,13 @@
 
 Use “Anagram Arena” as the display name. The main success criterion is how it feels to enter several words back-to-back with two thumbs. The player should never have to wait for an animation, sound, or score update to finish.
 
-Use Swift and SwiftUI. Keep game logic independent of rendering. Preserve the existing bundle ID, signing, and test targets. The four modes are Solo Practice, asynchronous friend challenges, asynchronous public automatching and live friend matches. Multiplayer is 1v1. No custom server, registration, ranking or live public pool.
+Use Swift and SwiftUI. Keep game logic independent of rendering. Preserve the existing bundle ID, signing, and test targets. The four modes are Solo Practice, asynchronous friend challenges, asynchronous public automatching and live friend matches. Multiplayer is 1v1. No ranking or live public pool.
+
+## Account service
+
+- The Hono Worker under `apps/api` owns the versioned `/v1` API, Drizzle schema and D1 migrations. The Swift app remains the game engine. Solo practice never requires an account.
+- Authenticate with a fresh Sign in with Apple token, checking Apple's signature, issuer, bundle ID, expiration and one-use nonce. Keep the Apple subject private. Use opaque revocable sessions and a unique case-insensitive username (3-20 ASCII letters, digits or underscores). Require fresh authorization for account deletion.
+- Private history uses account-bound binary snapshots with incremental revision cursors and conditional writes. A stale edit must be merged against the latest revision, not blindly retried. Guests do not upload. Store recordings in D1, not a separate bucket.
 
 ## Data contract
 

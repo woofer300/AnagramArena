@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "anagram-arena-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "APPLE_CLIENT_ID": "com.chrisvoon.AnagramArena"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "anagram-arena",
+      "database_id": "local-only",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

@@ -4,8 +4,11 @@
   "packageManager": "pnpm@10.34.10",
   "engines": { "node": ">=24" },
   "scripts": {
-    "dev": "pnpm --parallel -r dev",
-    "test": "pnpm -r test",
-    "typecheck": "pnpm -r typecheck"
+    "dev": "node \"$npm_execpath\" --parallel -r dev",
+    "dev:api": "node \"$npm_execpath\" --filter @arena/api dev",
+    "db:generate": "node \"$npm_execpath\" --filter @arena/api db:generate",
+    "db:migrate:local": "node \"$npm_execpath\" --filter @arena/api db:migrate:local",
+    "test": "node \"$npm_execpath\" -r test",
+    "typecheck": "node \"$npm_execpath\" -r typecheck"
   }
 }

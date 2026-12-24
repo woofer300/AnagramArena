@@ -1,0 +1,80 @@
+import { createHash, randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { build } from "esbuild";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { Miniflare, Response } from "miniflare";
+import { afterAll, beforeAll, expect } from "vitest";
+
+const audience = "com.chrisvoon.AnagramArena";
+const keys = await generateKeyPair("RS256");
+
+export async function authorization(subject: string, client = audience) {
+  const nonce = randomUUID();
+  const digest = createHash("sha256").update(nonce).digest("hex");
+  const identityToken = await new SignJWT({ nonce: digest })
+    .setProtectedHeader({ alg: "RS256", kid: "test" })
+    .setIssuer("https://appleid.apple.com").setAudience(client).setSubject(subject)
+    .setIssuedAt().setExpirationTime("5m").sign(keys.privateKey);
+  return { nonce, identityToken };
+}
+
+export let worker: Miniflare;
+
+beforeAll(async () => {
+  const bundle = await build({
+    entryPoints: ["src/index.ts"], bundle: true, format: "esm", target: "es2023",
+    external: ["cloudflare:*", "node:*"], write: false,
+  });
+  const jwk = await exportJWK(keys.publicKey);
+  worker = new Miniflare({
+    cf: false,
+    workers: [{
+      config: {
+        name: "arena", compatibilityDate: "2026-08-01", compatibilityFlags: ["nodejs_compat"],
+        manifest: {
+          mainModule: "index.js", modulesRoot: process.cwd(),
+          modules: { "index.js": { type: "esm", contents: bundle.outputFiles[0]!.text } },
+        },
+        env: { DB: { type: "d1", id: "test" }, APPLE_CLIENT_ID: { type: "text", value: audience } },
+      },
+      dev: {
+        outboundService: {
+          type: "fetcher",
+          handler(request) {
+            if (request.url !== "https://appleid.apple.com/auth/keys") throw Error("Unexpected outbound request");
+            return Response.json({ keys: [{ ...jwk, kid: "test", alg: "RS256" }] });
+          },
+        },
+      },
+    }],
+  });
+  const db = await worker.getD1Database("DB");
+  for (const file of readdirSync("migrations").filter((f) => f.endsWith(".sql")).sort()) {
+    const sql = readFileSync(`migrations/${file}`, "utf8");
+    await db.batch(sql.split("--> statement-breakpoint").map((statement) => db.prepare(statement)));
+  }
+});
+
+afterAll(async () => { await worker?.dispose(); });
+
+export function request(path: string, token?: string, method = "GET", body?: unknown) {
+  return worker.dispatchFetch("https://arena.test/v1" + path, {
+    method, headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function json<T>(path: string, token?: string, method?: string, body?: unknown): Promise<T> {
+  const response = await request(path, token, method, body);
+  const data = await response.json();
+  expect(response.status, JSON.stringify(data)).toBe(200);
+  return data as T;
+}
+
+export async function player(name: string) {
+  const { token, player } = await json<{ token: string; player: { id: string } }>(
+    "/auth/apple", undefined, "POST", await authorization(name),
+  );
+  await json("/me", token, "PATCH", { name });
+  return { id: player.id, name, token };
+}

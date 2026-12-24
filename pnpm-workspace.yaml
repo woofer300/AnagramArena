@@ -1,3 +1,6 @@
 packages:
   - apps/api
   - apps/web
+onlyBuiltDependencies:
+  - esbuild
+  - workerd
