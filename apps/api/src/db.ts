@@ -64,3 +64,35 @@ export const outbox = sqliteTable("notification_outbox", {
   attempts: integer().notNull().default(0),
   retryAt: integer().notNull().default(0),
 }, (n) => [primaryKey({ columns: [n.id, n.token] }), index("due_pushes").on(n.retryAt)]);
+
+// Exactly two seats. An unfilled public game keeps its host and board.
+export const matches = sqliteTable("matches", {
+  revision: integer().primaryKey({ autoIncrement: true }),
+  id: text().notNull().unique(),
+  mode: text({ enum: ["friend", "quick", "live"] }).notNull(),
+  plan: text().notNull(),
+  host: text().notNull(),
+  guest: text(),
+  joinID: text().unique(),
+  accepted: integer({ mode: "boolean" }).notNull().default(false),
+  declined: integer({ mode: "boolean" }).notNull().default(false),
+  hostAttempt: text(),
+  guestAttempt: text(),
+  liveStart: integer(),
+  created: integer().notNull(),
+  completed: integer(),
+  outcome: text(),
+}, (m) => [
+  index("host_changes").on(m.host, m.revision),
+  index("guest_changes").on(m.guest, m.revision),
+  index("open_matches").on(m.mode, m.guest, m.declined, m.created),
+]);
+
+export const results = sqliteTable("results", {
+  matchID: text().notNull().references(() => matches.id, { onDelete: "cascade" }),
+  owner: text().notNull(),
+  performance: text().notNull(),
+  score: integer().notNull(),
+  forfeited: integer({ mode: "boolean" }).notNull(),
+  tape: blob({ mode: "buffer" }),
+}, (r) => [primaryKey({ columns: [r.matchID, r.owner] })]);

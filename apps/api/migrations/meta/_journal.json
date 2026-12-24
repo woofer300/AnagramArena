@@ -15,6 +15,13 @@
       "when": 1798122891303,
       "tag": "0001_social_and_push",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798123333207,
+      "tag": "0002_two_seat_matches",
+      "breakpoints": true
     }
   ]
 }

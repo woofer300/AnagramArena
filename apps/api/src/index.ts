@@ -7,6 +7,7 @@ import { history } from "./archive";
 import { auth } from "./auth";
 import { friends } from "./friends";
 import type { ArenaEnv, Bindings } from "./http";
+import { games } from "./matches";
 import { deliver, registrations } from "./push";
 
 const app = new Hono<ArenaEnv>().basePath("/v1");
@@ -31,6 +32,7 @@ app.use("*", async (c, next) => {
 app.route("/archive", history);
 app.route("/", friends);
 app.route("/devices", registrations);
+app.route("/matches", games);
 
 export default {
   fetch: app.fetch,
