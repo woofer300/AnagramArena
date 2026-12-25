@@ -128,7 +128,7 @@ Design an original, polished portrait iPhone game. Aim for a modern competitive 
 ## Static website
 
 - `apps/web` builds an independent Astro advertisement and support site, not a browser game. Ship static HTML, CSS, local fonts and optimized images without a client runtime, database bindings or requests to the game service. Keep the App Store link off the site until a listing is configured.
-- Serve the Apple association file at `/.well-known/apple-app-site-association` as JSON without a redirect. A friend link uses `/invite/#<token>`; the website shows generic installation and sign-in instructions. Only the signed-in app resolves the fragment, and a separate tap is required to send a request.
+- Serve the Apple association file at `/.well-known/apple-app-site-association` as JSON without a redirect. A friend link uses `/invite/#<token>`; the website shows generic installation and sign-in instructions. Only the signed-in app resolves the fragment, using the body of `POST /v1/friend-link/resolve` to keep the token out of request URLs. A separate tap is required to send a friend request.
 
 ## Verification
 

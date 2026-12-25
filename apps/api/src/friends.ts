@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { blocks, friendships, links, users } from "./db";
-import { type ArenaEnv, type RequestContext, fail, token } from "./http";
+import { type ArenaEnv, type RequestContext, fail, read, token } from "./http";
 import { dispatch, notify } from "./push";
 import { withdraw } from "./withdraw";
 
@@ -106,9 +106,10 @@ friends.delete("/friend-link", async (c) => {
   return c.json({ ok: true });
 });
 
-friends.get("/friend-link/:token", async (c) => {
+// The website never receives the fragment. Keep it out of API URLs as well.
+friends.post("/friend-link/resolve", async (c) => {
   await limit(c, "search");
-  const link = z.string().regex(/^[\w-]{43}$/).parse(c.req.param("token"));
+  const { token: link } = await read(c, z.object({ token: z.string().regex(/^[\w-]{43}$/) }));
   const player = await c.env.DB.prepare(`SELECT u.id, u.name FROM users u JOIN friend_links l ON u.id = l.owner
     WHERE ${visible} AND l.token = ?2`).bind(c.var.me.id, link).first();
   if (!player) fail(404, "This friend link isn't available.");

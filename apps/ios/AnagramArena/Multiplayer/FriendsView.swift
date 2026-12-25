@@ -46,7 +46,7 @@ struct FriendsView: View {
         .task(id: center.available ? arena.pendingFriendLink : nil) {
             guard let api = center.api, center.available, let token = arena.pendingFriendLink else { return }
             do {
-                let player: Player = try await api.call("friend-link/\(token)")
+                let player = try await FriendLink.resolve(token, using: api)
                 guard !Task.isCancelled, api.token == center.session?.token else { return }
                 linked = player
                 arena.pendingFriendLink = nil

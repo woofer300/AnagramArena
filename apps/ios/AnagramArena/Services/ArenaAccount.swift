@@ -21,13 +21,17 @@ nonisolated enum FriendLink {
         return url
     }
 
-    // The static fallback page doesn't need a token. Fragments stay on-device.
+    // Browsers omit the fragment when requesting the static fallback page.
     static func token(in url: URL) -> String? {
         guard let site, url.scheme == "https", url.host == site.host, url.port == nil,
               url.path == site.path, let token = url.fragment, token.utf8.count == 43,
               token.utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0)
                   || (48...57).contains($0) || $0 == 45 || $0 == 95 }) else { return nil }
         return token
+    }
+
+    static func resolve(_ token: String, using api: ArenaAPI) async throws -> Player {
+        try await api.call("friend-link/resolve", method: "POST", body: ["token": token])
     }
 }
 

@@ -51,17 +51,19 @@ test.each(["unchanged", "reassigned", "blocked"])("APNs retry rechecks a device 
 test("links are revocable, never auto-add, and honor blocks in both directions", async () => {
   const a = await player("laurel"), b = await player("hardy");
   const { token } = await json<{ token: string }>("/friend-link", a.token, "POST");
-  const path = `/friend-link/${token}`;
-  expect(await json(path, b.token)).toEqual({ id: a.id, name: a.name });
+  const path = "/friend-link/resolve";
+  expect((await request(path, undefined, "POST", { token })).status).toBe(401);
+  expect((await request(path, b.token, "POST", { token: "" })).status).toBe(400);
+  expect(await json(path, b.token, "POST", { token })).toEqual({ id: a.id, name: a.name });
   expect(await json("/friends", a.token)).toMatchObject({ friends: [], sent: [], received: [] });
   await befriend(a, b);
   await json(`/blocks/${b.id}`, a.token, "PUT");
   expect(await json("/friends", a.token)).toMatchObject({ friends: [], blocked: [{ id: b.id }] });
   expect(await json("/players?q=la", b.token)).toEqual([]);
   expect(await json("/players?q=har", a.token)).toEqual([]);
-  expect((await request(path, b.token)).status).toBe(404);
+  expect((await request(path, b.token, "POST", { token })).status).toBe(404);
   expect((await request(`/friends/${a.id}`, b.token, "POST")).status).toBe(409);
   await json(`/blocks/${b.id}`, a.token, "DELETE");
   await json("/friend-link", a.token, "DELETE");
-  expect((await request(path, b.token)).status).toBe(404);
+  expect((await request(path, b.token, "POST", { token })).status).toBe(404);
 });
