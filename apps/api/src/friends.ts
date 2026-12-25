@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { blocks, friendships, links, users } from "./db";
+import { blocks, friendships, links, users, withdraw } from "./db";
 import { type ArenaEnv, type RequestContext, fail, token } from "./http";
 import { dispatch, notify } from "./push";
 
@@ -79,10 +79,18 @@ friends.delete("/friends/:id", async (c) => {
 friends.put("/blocks/:id", async (c) => {
   const owner = c.var.me.id, other = target(c);
   if (!await c.var.db.select({ id: users.id }).from(users).where(eq(users.id, other)).get()) fail(404, "No player.");
-  await c.var.db.batch([
-    c.var.db.insert(blocks).values({ owner, target: other }).onConflictDoNothing(),
-    c.var.db.delete(friendships).where(eq(friendships.pair, pair(owner, other))),
+  const db = c.env.DB;
+  const [live] = await db.batch<{ id: string }>([
+    db.prepare(`SELECT id FROM matches WHERE mode = 'live' AND declined = 0 AND completed IS NULL
+      AND ((host = ?1 AND guest = ?2) OR (host = ?2 AND guest = ?1))
+      AND (hostAttempt IS NOT NULL OR guestAttempt IS NOT NULL)`).bind(owner, other),
+    db.prepare("INSERT OR IGNORE INTO blocks (owner, target) VALUES (?, ?)").bind(owner, other),
+    db.prepare("DELETE FROM friendships WHERE pair = ?").bind(pair(owner, other)),
+    withdraw(db, owner, other),
   ]);
+  for (const { id } of live!.results) {
+    c.executionCtx.waitUntil(c.env.ROOMS.getByName(id).fetch("https://room/cancel", { method: "POST" }));
+  }
   return c.json({ ok: true });
 });
 

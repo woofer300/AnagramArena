@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { board, challenge, round } from "./game";
-import { json, player, request } from "./worker";
+import { befriend, json, player, request } from "./worker";
 
 test("host plays before acceptance, private results, immutable submissions and forfeit outcome", async () => {
   const { host, guest, input, path } = await challenge("early");
@@ -37,6 +37,38 @@ test("decline competes with start and leaves an existing personal result intact"
   await json(path + "/decline", guest.token, "POST");
   expect((await request(path + "/start", guest.token, "POST", { attempt })).status).toBe(409);
   expect(await json(path, host.token)).toMatchObject({ declined: true, local: round(), outcome: null });
+});
+
+test("a block withdraws both directions without leaking the profile or disturbing unrelated games", async () => {
+  const { host, guest, path } = await challenge("blockgames");
+  const live = board("live"), open = board("friend");
+  const unrelated = await player("other_friend");
+  await befriend(host, unrelated);
+  await json("/matches", guest.token, "POST", { plan: live, opponentID: host.id });
+  await json("/matches", host.token, "POST", { plan: open, opponentID: unrelated.id });
+  await json(`/blocks/${host.id}`, guest.token, "PUT");
+  expect(await json(path, host.token)).toMatchObject({ declined: true, opponent: { name: "Player unavailable" } });
+  expect(await json(`/matches/${live.id}`, guest.token)).toMatchObject({ declined: true, outcome: null });
+  expect((await request(path + "/accept", guest.token, "POST")).status).toBe(409);
+  expect((await request(path + "/start", host.token, "POST", { attempt: crypto.randomUUID() })).status).toBe(409);
+  expect(await json(`/matches/${open.id}`, host.token)).toMatchObject({ declined: false, opponent: { id: unrelated.id } });
+});
+
+test("malformed and oversized optional tapes never replace score validation", async () => {
+  const { path, host, guest } = await challenge("tapes");
+  await json(path + "/accept", guest.token, "POST");
+  for (const seat of [host, guest]) {
+    const attempt = crypto.randomUUID();
+    await json(path + "/start", seat.token, "POST", { attempt });
+    const tape = seat === host ? "xx!" : "A".repeat(180_000);
+    const invalid = round();
+    invalid.result.words[0]!.points = 888;
+    expect((await request(path + "/result", seat.token, "PUT", { attempt, round: { ...invalid, tape } })).status).toBe(400);
+    await json(path + "/result", seat.token, "PUT", { attempt, round: { ...round(), tape } });
+  }
+  const result = { result: round().result };
+  const game = await json<{ local: object; rival: object }>(path, guest.token);
+  expect([game.local, game.rival]).toEqual([result, result]);
 });
 
 test("simultaneous claims and finishes do not replace a reservation or declare two forfeits a tie", async () => {

@@ -296,6 +296,26 @@ struct CloudTests {
         #expect(game.detail.localTape == nil && game.detail.rivalTape == saved.detail.rivalTape)
     }
 
+    @Test func oversizedTapeStaysLocalAndDoesNotBlockOtherUploads() async throws {
+        let cloud = MemoryCloud()
+        let phone = try await Device(cloud)
+        var game = try recordedMatch()
+        let large = Data(repeating: 0, count: 128 * 1024 + 1)
+        game.detail.localTape = large
+        let solo = try recordedMatch(mode: .solo)
+        try phone.store.save(game)
+        try phone.store.save(solo)
+        try await phone.transfer()
+        #expect(try phone.store.pendingCloud().isEmpty)
+        #expect(try phone.store.load(game.record.id)?.detail.localTape == large)
+        let other = try await Device(cloud)
+        try await other.transfer()
+        let copy = try #require(try other.store.load(game.record.id))
+        #expect(copy.record == game.record && copy.detail.localTape == nil)
+        #expect(copy.detail.rivalTape == game.detail.rivalTape)
+        #expect(try other.store.load(solo.record.id) == solo)
+    }
+
     @Test func privateProfilesAndAccountChanges() async throws {
         let cloud = MemoryCloud()
         let a = try await Device(cloud)

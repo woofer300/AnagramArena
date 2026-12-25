@@ -28,7 +28,9 @@ const decode = (row?: Row): Round | undefined => row && ({
 export async function snapshot(db: D1Database, game: Game, me: string) {
   const host = game.host === me;
   const other = host ? game.guest : game.host;
-  const opponent = other && (await db.prepare("SELECT id, name FROM users WHERE id = ?").bind(other).first()
+  const opponent = other && (await db.prepare(`SELECT id, CASE WHEN EXISTS
+      (SELECT 1 FROM blocks WHERE (owner = ?1 AND target = ?2) OR (owner = ?2 AND target = ?1))
+      THEN 'Player unavailable' ELSE name END AS name FROM users WHERE id = ?1`).bind(other, me).first()
     ?? { id: other, name: "Deleted player" });
   // Don't even read an opponent's result before both performances are durable.
   const { results } = await db.prepare(`SELECT owner, performance, tape FROM results

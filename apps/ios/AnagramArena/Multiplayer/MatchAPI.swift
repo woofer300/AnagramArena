@@ -51,8 +51,7 @@ nonisolated struct MatchAPI: MatchTransport {
     }
 
     func submit(_ id: String, attempt: UUID, round: SharedRound) async throws -> MatchState {
-        var shared = round
-        if (shared.tape?.count ?? 0) > 128 * 1024 { shared.tape = nil }
+        let shared = SharedRound(result: round.result, tape: Recording.forUpload(round.tape))
         let body = Submission(attempt: attempt, round: shared)
         return try await api.call("matches/\(id)/result", method: "PUT", body: body)
     }

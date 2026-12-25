@@ -2,7 +2,7 @@ import { and, eq, gt, lt } from "drizzle-orm";
 import { Hono, type MiddlewareHandler } from "hono";
 import { createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT } from "jose";
 import { z } from "zod";
-import { nonces, sessions, users } from "./db";
+import { nonces, sessions, users, withdraw } from "./db";
 import { type ArenaEnv, type RequestContext, fail, read, sha256, token } from "./http";
 
 const apple = "https://appleid.apple.com";
@@ -108,10 +108,7 @@ auth.delete("/me", async (c) => {
       (guest IS NULL OR NOT EXISTS (SELECT 1 FROM users WHERE id IN (matches.host, matches.guest)))`).bind(id),
     db.prepare(`DELETE FROM results WHERE owner = ?1 AND matchID IN
       (SELECT id FROM matches WHERE (host = ?1 OR guest = ?1) AND completed IS NULL)`).bind(id),
-    db.prepare(`WITH closing AS MATERIALIZED (
-      SELECT id, (SELECT MAX(revision) FROM matches) + ROW_NUMBER() OVER (ORDER BY id) AS next
-      FROM matches WHERE (host = ?1 OR guest = ?1) AND completed IS NULL AND declined = 0
-    ) UPDATE matches SET declined = 1, revision = closing.next FROM closing WHERE matches.id = closing.id`).bind(id),
+    withdraw(db, id),
   ]);
   return c.json({ ok: true });
 });

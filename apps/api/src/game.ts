@@ -38,7 +38,8 @@ export const roundSchema = z.object({
     words: z.array(z.object({ word: z.string().regex(/^[A-Z]{3,7}$/), ms: z.int().nonnegative(), points: count })).max(1000),
     invalid: count, repeated: count, taps: count, forfeited: z.boolean(),
   }),
-  tape: z.base64().max(175_000).optional(),
+  // A bad optional recording must not reject a valid performance.
+  tape: z.base64().refine((data) => Buffer.byteLength(data, "base64") <= 128 * 1024).optional().catch(undefined),
 });
 export type Plan = z.infer<typeof planSchema>;
 export type Round = z.infer<typeof roundSchema>;

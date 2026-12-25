@@ -47,7 +47,7 @@ nonisolated extension MatchRecord {
         guard local != nil else { return false }
         switch phase {
         case .completed: return plan.mode == .solo || rival != nil
-        case .declined: return plan.mode.isAsync && hostID == me.id
+        case .declined: return plan.mode.isAsync
         case .interrupted: return plan.mode != .solo
         case .submitting, .waiting: return plan.mode.isAsync
         default: return false
@@ -56,6 +56,16 @@ nonisolated extension MatchRecord {
 }
 
 nonisolated extension SavedMatch {
+    // Untimed games have no event count limit. An over-budget recording
+    // stays playable here but must not stall the rest of the upload queue.
+    var archiveSnapshot: Self {
+        var saved = self
+        saved.detail.startUptime = nil
+        saved.detail.localTape = Recording.forUpload(detail.localTape)
+        saved.detail.rivalTape = Recording.forUpload(detail.rivalTape)
+        return saved
+    }
+
     /// Use the archived answers, not today's vocabulary. The shape checks
     /// happen before indexing the stored scoring table or reconstructing a tape.
     func checkedArchive(playerID: String) throws -> Self {

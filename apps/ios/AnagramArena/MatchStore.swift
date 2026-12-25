@@ -334,7 +334,7 @@ final class MatchStore {
         return try context.fetch(query).map { row in
             let record = try row.read()
             guard record.readyForCloud, let match = try load(record.id) else { throw MatchError.invalid }
-            return match
+            return match.archiveSnapshot
         }
     }
 
@@ -358,12 +358,13 @@ final class MatchStore {
         let id = server.record.id
         let local = try load(id)
         let merged = try local?.merging(server: server) ?? server
+        let needsUpload = merged.archiveSnapshot != server
         if merged != local {
-            try save(merged, fromCloud: merged == server)
+            try save(merged, fromCloud: !needsUpload)
             return merged.record
         }
-        if let row = try entry(id), row.dirty != (merged != server) {
-            row.dirty = merged != server
+        if let row = try entry(id), row.dirty != needsUpload {
+            row.dirty = needsUpload
             try commit()
         }
         return nil

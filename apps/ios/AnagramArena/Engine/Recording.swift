@@ -22,6 +22,11 @@ nonisolated struct Step: Equatable, Sendable {
 /// V1: millisecond delta (unsigned base 128), one opcode with inline tile ID,
 /// followed only for a shuffle by the new bank order.
 nonisolated struct Recording: Sendable {
+    static func forUpload(_ tape: Data?) -> Data? {
+        guard let tape, tape.count <= 128 * 1024 else { return nil }
+        return tape
+    }
+
     private(set) var data = Data([1])
     private(set) var result: Performance
     private let start: ContinuousClock.Instant
