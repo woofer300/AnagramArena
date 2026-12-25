@@ -120,13 +120,15 @@ for (const action of ["accept", "decline"] as const) {
     const update = action === "accept"
       ? "accepted = 1"
       : "declined = 1";
-    const predicate = action === "accept"
-      ? "accepted = 0"
-      : "(guestAttempt IS NULL OR (mode = 'live' AND liveStart IS NULL))";
+    const predicate = action === "accept" ? "accepted = 0"
+      : game.mode === "live" ? "(liveStart IS NULL OR liveStart > ?)"
+      : "guestAttempt IS NULL";
+    const parameters = action === "decline" && game.mode === "live" ? [game.id, Date.now()] : [game.id];
     await db.batch([
       db.prepare(`UPDATE matches SET ${update}, revision = ${nextRevision}
-        WHERE id = ? AND declined = 0 AND completed IS NULL AND ${predicate}`).bind(game.id),
-      notify(c, me === game.host ? game.guest! : game.host, action === "accept" ? "joined" : "declined", game.id),
+        WHERE id = ? AND declined = 0 AND completed IS NULL AND ${predicate}`).bind(...parameters),
+      notify(c, me === game.host ? game.guest! : game.host,
+        action === "accept" ? "joined" : me === game.host ? "cancelled" : "declined", game.id),
     ]);
     const saved = await current(c);
     if (Boolean(saved.declined) !== (action === "decline")) fail(409, "This game already started.");

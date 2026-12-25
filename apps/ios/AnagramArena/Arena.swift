@@ -139,6 +139,7 @@ final class Arena {
     var networkNote: String?
     var matchNotes: [String: String] = [:]
     var pendingRoute: (owner: String, id: String)?
+    var routeNeedsRefresh = false
     var foreground = false
     var badge: Int { activeMatches.count { $0.phase == .ready || $0.phase == .invited } }
     var canSyncArchive: Bool {
@@ -301,11 +302,13 @@ final class Arena {
         current = nil
         screen = .menu
         accountChanged(center.player)
+        if routeNeedsRefresh, let route = pendingRoute, route.owner == me.id { submit(route.id) }
         routeIfPossible()
     }
 
     func resolveLive(_ match: SavedMatch, store: MatchStore) {
         do {
+            if match.record.phase == .interrupted, try store.summary(match.record.id)?.phase == .completed { return }
             try store.save(match)
             unsaved[store.scope]?[match.record.id] = nil
             if self.store === store { try applyUpdate(match.record) }

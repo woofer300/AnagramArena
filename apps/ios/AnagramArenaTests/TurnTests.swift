@@ -24,7 +24,13 @@ struct TurnTests {
         arena.routeIfPossible()
         guard case .menu = arena.screen else { Issue.record("Routed the wrong account"); return }
         arena.pendingRoute = (challenger.id, initial.id)
+        arena.routeNeedsRefresh = true
+        port.offline = true
+        await arena.sync(initial.id)
         arena.routeIfPossible()
+        guard case .menu = arena.screen else { Issue.record("Routed a stale local preview"); return }
+        port.offline = false
+        await arena.sync(initial.id)
         guard case .turn(let id) = arena.screen else { Issue.record("Expected a turn preview"); return }
         #expect(id == initial.id && arena.pendingRoute == nil && arena.current == nil)
         #expect(try store.summary(id)?.started == nil && port.submissions == 0)

@@ -15,6 +15,7 @@ const messages = {
   submitted: "finished a round. It's your turn to play.",
   completed: "finished your game. Results are ready.",
   declined: "declined your challenge.",
+  cancelled: "cancelled your live game.",
 };
 type Kind = keyof typeof messages;
 type Delivery = {

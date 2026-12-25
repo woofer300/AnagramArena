@@ -24,7 +24,8 @@ export async function upgrade(c: RequestContext) {
 
 type Seat = {
   id: string; owner: string; attempt: string; host: boolean; ready: boolean;
-  prepared: boolean; scheduled: boolean; sequence: number; plan: Plan; start?: number;
+  prepared: boolean; scheduled: boolean; plan: Plan; start?: number;
+  progress?: { sequence: number; score: number; count: number };
 };
 
 const empty = z.strictObject({});
@@ -67,10 +68,17 @@ export class LiveRoom extends DurableObject<Bindings> {
     this.ctx.acceptWebSocket(server, [owner]);
     const state: Seat = {
       id, owner, host, attempt: request.headers.get("X-Attempt")!, plan: JSON.parse(game.plan),
-      ready: !!game.liveStart, prepared: false, scheduled: false, sequence: 0, start: game.liveStart ?? undefined,
+      ready: !!game.liveStart, prepared: false, scheduled: false, start: game.liveStart ?? undefined,
     };
     server.serializeAttachment(state);
-    if (grace) await this.ctx.storage.delete("reconnect:" + owner);
+    if (grace) {
+      await this.ctx.storage.delete("reconnect:" + owner);
+      // The peer may not score again before time runs out. Replay only their
+      // last cumulative progress, never a result or any part of their tape.
+      const peer = this.ctx.getWebSockets().find((socket) => seat(socket).owner !== owner);
+      const progress = peer && seat(peer).progress;
+      if (progress) server.send(JSON.stringify({ id, message: { progress: { _0: progress } } }));
+    }
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -95,23 +103,28 @@ export class LiveRoom extends DurableObject<Bindings> {
       if (!local.start || now < local.start || message.result._0.result.elapsedMS > now - local.start + 1000) return;
       const game = await load(this.env.DB, local.id, local.owner);
       const saved = await submit(this.env.DB, game, local.owner, local.attempt, message.result._0);
+      if (!saved.local) return this.closeRoom();
       // Acknowledge the durable write, not merely the arrival of a packet.
       // Never relay a raw final to a player who hasn't submitted yet.
       ws.send(JSON.stringify({ id: local.id, message: { receipt: {} } }));
-      if (saved.local && saved.rival) {
+      if (saved.rival) {
         ws.send(JSON.stringify({ id: local.id, message: { result: { _0: saved.rival } } }));
         peer?.send(JSON.stringify({ id: local.id, message: { result: { _0: saved.local } } }));
         this.ctx.waitUntil(deliver(this.env));
       }
       return;
     }
-    if (!peer || !remote) return;
     if ("progress" in message) {
       const p = message.progress._0;
-      if (!local.start || now < local.start || bytes.length > 1000 || p.sequence <= local.sequence ||
+      if (!local.start || now < local.start || bytes.length > 1000 || p.sequence <= (local.progress?.sequence ?? 0) ||
+          p.score <= (local.progress?.score ?? 0) || p.count <= (local.progress?.count ?? 0) ||
           p.score > local.plan.maximum || p.count > local.plan.possible.reduce((a, b) => a + b, 0)) return;
-      local.sequence = p.sequence;
-    } else if (local.start || "receipt" in message) {
+      local.progress = p;
+      ws.serializeAttachment(local);
+      peer?.send(JSON.stringify(decoded.data));
+      return;
+    }
+    if (!peer || !remote || local.start || "receipt" in message) {
       return;
     } else if ("plan" in message) {
       if (!local.host || JSON.stringify(local.plan) !== JSON.stringify(message.plan._0)) return;
@@ -142,7 +155,7 @@ export class LiveRoom extends DurableObject<Bindings> {
 
   async webSocketClose(ws: WebSocket) {
     const local = seat(ws);
-    if (!local.start) return this.cancel(local.id);
+    if (!local.start || Date.now() < local.start) return this.cancel(local.id);
     const deadline = Date.now() + 8000;
     await this.ctx.storage.put("reconnect:" + local.owner, deadline);
     const alarm = await this.ctx.storage.getAlarm();

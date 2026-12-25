@@ -45,6 +45,7 @@ final class LiveRoom {
     private var expired = false
     var start: ((SavedMatch, Board, ContinuousClock.Instant) -> Bool)?
     var persist: ((SavedMatch) -> Void)?
+    var abandonLobby: (() -> Void)?
     var warning: (() -> Void)?
 
     init(me: Player, friend: Player, plan: MatchPlan? = nil, board: Board? = nil,
@@ -344,7 +345,11 @@ final class LiveRoom {
     }
 
     func cancel() {
-        if !started { send(.cancel) }
+        if !started {
+            send(.cancel)
+            abandonLobby?()
+            abandonLobby = nil
+        }
         if phase == .exchanging { expired = true; resolveIfPossible() }
         close()
     }

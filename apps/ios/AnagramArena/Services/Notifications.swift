@@ -34,7 +34,7 @@ final class Notifications: NSObject, UIApplicationDelegate, UNUserNotificationCe
         if let pending { self.pending = nil; receive(pending, opened: true) }
     }
 
-    func register(ask: Bool) async {
+    func register(ask: Bool, showSettings: Bool = false) async {
         guard let arena, arena.center.available else { registered = nil; return }
         let center = UNUserNotificationCenter.current()
         do {
@@ -46,7 +46,8 @@ final class Notifications: NSObject, UIApplicationDelegate, UNUserNotificationCe
             if status == .authorized || status == .provisional {
                 UIApplication.shared.registerForRemoteNotifications()
                 await upload()
-            } else if status == .denied && ask, let settings = URL(string: UIApplication.openNotificationSettingsURLString) {
+            }
+            if showSettings, let settings = URL(string: UIApplication.openNotificationSettingsURLString) {
                 await UIApplication.shared.open(settings)
             }
         } catch { if ask { arena.report(error) } }
@@ -81,7 +82,10 @@ final class Notifications: NSObject, UIApplicationDelegate, UNUserNotificationCe
         guard let arena else { if opened { pending = route }; return }
         guard route.owner == arena.me.id else { return }
         if let id = route.matchID {
-            if opened { arena.pendingRoute = (route.owner, id) }
+            if opened {
+                arena.pendingRoute = (route.owner, id)
+                arena.routeNeedsRefresh = true
+            }
             arena.submit(id)
         } else {
             if opened { arena.pendingFriends = true; arena.routeIfPossible() }

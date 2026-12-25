@@ -64,7 +64,8 @@ final class FriendPort: MatchTransport {
 
     func respond(_ id: String, accept: Bool) async throws -> MatchState {
         var game = try read(id)
-        guard me == opponent, game.attempts[me.id] == nil else { throw MatchError.invalid }
+        guard (me == opponent && game.attempts[me.id] == nil) || (!accept && game.plan.mode == .live)
+        else { throw MatchError.invalid }
         game.invited = false
         game.declined = !accept
         return try await save(game)
@@ -89,6 +90,45 @@ final class FriendPort: MatchTransport {
 
 @MainActor
 struct ChallengeTests {
+    @Test func leavingReservedLobbyOfflineClosesBothSeatsOnReconnect() async throws {
+        let service = FriendPort()
+        let store = try MatchStore(container: MatchStore.open(inMemory: true), scope: challenger.id)
+        let turns = Turns(me: challenger, store: store, transport: service)
+        let (board, rank) = try await BoardLibrary.shared.prepare(.standard)
+        let id = try await turns.create(friend: opponent, config: .standard, board: board, rank: rank, live: true).id
+        _ = try await turns.claim(id)
+        service.offline = true
+        try turns.abandonLobby(id)
+        await #expect(throws: URLError.self) { try await turns.refresh(id) }
+        #expect(try store.summary(id)?.phase == .declining)
+        service.offline = false
+        #expect(try await turns.refresh(id)?.phase == .declined)
+        #expect(try await FriendPort(service.service, host: false).fetch(id).declined)
+        #expect(try store.recent().isEmpty)
+    }
+
+    @Test func lostSocketFinalRecoversThePairWithoutStartingAnotherRound() async throws {
+        let service = FriendPort()
+        let store = try MatchStore(container: MatchStore.open(inMemory: true), scope: challenger.id)
+        let turns = Turns(me: challenger, store: store, transport: service)
+        let (board, rank) = try await BoardLibrary.shared.prepare(.standard)
+        let id = try await turns.create(friend: opponent, config: .standard, board: board, rank: rank, live: true).id
+        var (match, _) = try await turns.claim(id)
+        let own = Performance(start: .now, elapsedMS: 60_000)
+        try match.record.begin(at: own.start)
+        try match.record.finish(own)
+        match.record.phase = .interrupted
+        try store.save(match)
+        try store.toggleBookmark(id)
+        service.service.matches[id]?.rounds[challenger.id] = SharedRound(result: own)
+        #expect(try await turns.refresh(id)?.phase == .interrupted)
+        await #expect(throws: MatchError.self) { try await turns.claim(id) }
+        service.service.matches[id]?.rounds[opponent.id] = SharedRound(result: Performance(start: .now, forfeited: true))
+        let resolved = try #require(try await turns.refresh(id))
+        #expect(resolved.outcome == .win && resolved.bookmark && resolved.local == own)
+        #expect(try store.recent().count == 1 && service.submissions == 0)
+    }
+
     @Test func rejectsSpoofedOwnerOrRivalBeforeLocalFinish() async throws {
         let (board, rank) = try await BoardLibrary.shared.prepare(.standard)
         let plan = MatchPlan(mode: .friend, config: .standard, board: board, rank: rank)

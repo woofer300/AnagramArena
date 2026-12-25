@@ -3,6 +3,17 @@ import { expect, test, vi } from "vitest";
 import { challenge, round } from "./game";
 import { json, player, request, worker } from "./worker";
 
+test("a cancelled live lobby closes both reserved seats even if a socket never connected", async () => {
+  const { host, guest, path } = await challenge("cancel", "live");
+  const attempt = crypto.randomUUID();
+  await json(path + "/start", host.token, "POST", { attempt });
+  await json(path + "/accept", guest.token, "POST");
+  await json(path + "/start", guest.token, "POST", { attempt: crypto.randomUUID() });
+  await json(path + "/decline", host.token, "POST");
+  expect(await json(path, guest.token)).toMatchObject({ declined: true, outcome: null });
+  expect((await request(path + "/start", host.token, "POST", { attempt })).status).toBe(409);
+});
+
 test("a live room binds both seats, gates countdown, filters progress and withholds finals", async () => {
   const { host, guest, path, plan } = await challenge("live", "live");
   const a = crypto.randomUUID(), b = crypto.randomUUID();
@@ -31,7 +42,8 @@ test("a live room binds both seats, gates countdown, filters progress and withho
       wait(kind: string) { return vi.waitFor(() => expect(messages).toContain(kind)); },
     };
   }
-  const left = await join(host.token, a), right = await join(guest.token, b);
+  const left = await join(host.token, a);
+  let right = await join(guest.token, b);
   try {
     left.send({ go: {} });
     left.send({ plan: { _0: plan } });
@@ -50,6 +62,12 @@ test("a live room binds both seats, gates countdown, filters progress and withho
     const progress = { progress: { _0: { sequence: 1, count: 1, score: 100 } } };
     left.send(progress);
     left.send(progress);
+    await right.wait("progress");
+    expect(right.messages.filter((m) => m === "progress")).toHaveLength(1);
+    right.socket.close();
+    await vi.waitFor(async () => { right = await join(guest.token, b); });
+    await right.wait("progress");
+    expect((await request(path + "/decline", host.token, "POST")).status).toBe(409);
     left.send({ result: { _0: round(true) } });
     await left.wait("receipt");
     expect(right.messages.filter((m) => m === "progress")).toHaveLength(1);

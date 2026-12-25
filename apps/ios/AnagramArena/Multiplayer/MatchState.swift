@@ -35,7 +35,11 @@ nonisolated struct MatchState: Codable, Sendable {
         guard record.me.id == me.id, record.plan == plan, game.detail.solutions == board.solutions,
               record.hostID == nil || record.hostID == hostID,
               record.opponent == nil || record.opponent?.id == opponent?.id else { throw MatchError.invalid }
-        if record.archived || record.phase == .playing { return game }
+        // A WebSocket may have closed after D1 committed both results but
+        // before this phone saw the pair. Never reopen an interrupted attempt.
+        if record.phase == .playing || (record.archived && !(record.awaitingLivePair && rival != nil)) {
+            return game
+        }
         record.hostID = hostID
         record.opponent = opponent
         if let local {
@@ -51,7 +55,7 @@ nonisolated struct MatchState: Codable, Sendable {
             try record.resolve(other: rival.result, at: Date(timeIntervalSince1970: Double(completed) / 1000))
             game.detail.rivalTape = game.detail.rivalTape ?? rival.tape
         } else if declined {
-            record.phase = .declined
+            record.phase = plan.mode == .live && record.local != nil ? .interrupted : .declined
         } else if plan.mode == .live, let liveStart,
                   Double(liveStart) / 1000 + Double(plan.config.seconds) + 14 < Date.now.timeIntervalSince1970 {
             record.phase = .interrupted

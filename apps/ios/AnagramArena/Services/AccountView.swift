@@ -67,7 +67,7 @@ struct AccountSettings: View {
             Button("Sign out") { dismiss(); center.signOut() }.foregroundStyle(Ink.mint)
         }
         if center.available {
-            Button { Task { await arena.notifications?.register(ask: true) } } label: {
+            Button { Task { await arena.notifications?.register(ask: true, showSettings: true) } } label: {
                 Label("Game notifications", systemImage: "bell.badge")
             }.foregroundStyle(Ink.mint)
         }

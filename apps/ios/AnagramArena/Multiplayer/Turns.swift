@@ -68,6 +68,15 @@ final class Turns {
         _ = try await incorporate(state, id: id)
     }
 
+    // The final WebSocket packet may never leave the phone (e.g. switching
+    // apps while connecting). Retry the same cancellation over HTTP.
+    func abandonLobby(_ id: String) throws {
+        guard active, var game = try store.load(id), game.record.plan.mode == .live,
+              game.record.started == nil, !game.record.archived else { return }
+        game.record.phase = .declining
+        try store.save(game)
+    }
+
     func claim(_ id: String) async throws -> (SavedMatch, Board) {
         try await lock(id)
         defer { updating.remove(id) }
@@ -98,7 +107,7 @@ final class Turns {
     private func reconcile(_ id: String) async throws -> MatchRecord? {
         try check()
         let prior = try store.summary(id)
-        if prior?.archived == true || prior?.phase == .playing { return prior }
+        if prior?.phase == .playing { return prior }
         var state: MatchState
         if let prior, prior.phase == .sending {
             state = try await transport.create(plan: prior.plan, opponentID: prior.opponent?.id, rematchID: nil)
@@ -106,8 +115,12 @@ final class Turns {
             state = try await transport.fetch(id)
         }
         try check()
-        if prior?.phase == .declining, !state.declined, state.attempt == nil {
-            state = try await transport.respond(id, accept: false)
+        if prior?.phase == .declining, !state.declined, state.attempt == nil || state.plan.mode == .live {
+            do { state = try await transport.respond(id, accept: false) }
+            catch let error as ServiceError where error.status == 409 {
+                // A reservation or the live deadline won the race.
+                state = try await transport.fetch(id)
+            }
         }
         if !state.declined, state.local == nil, let saved = try store.load(id),
            saved.record.phase == .submitting, saved.record.plan.mode.isAsync,

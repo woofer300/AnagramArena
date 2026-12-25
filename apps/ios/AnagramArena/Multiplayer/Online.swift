@@ -10,14 +10,15 @@ extension Arena {
         guard let store else { return }
         let identity = player ?? .guest
         if identity.id != me.id || identity.id != store.scope {
-            // A background credential check must never end a local game.
-            if case .playing = screen { return }
             cloud.stop()
             cloud = CloudSync()
-            live?.cancel()
-            live = nil
             turns?.active = false
             turns = nil
+            live?.cancel()
+            live = nil
+            // Detach the old service immediately on revocation. Keep only
+            // the local round until Home can safely switch stores.
+            if case .playing = screen { return }
             if pendingRoute?.owner != identity.id { pendingRoute = nil }
             if me != .guest { pendingFriends = false; pendingFriendLink = nil }
             friendProfile = nil
@@ -50,19 +51,28 @@ extension Arena {
 
     func sync(_ id: String? = nil) async {
         guard let turns, turns.active, !(syncing && id == nil) else { return }
-        if id == nil { syncing = true }
+        if id == nil {
+            switch screen {
+            case .playing, .lobby: return
+            default: syncing = true
+            }
+        }
         defer {
             if id == nil && turns.active { syncing = false }
             if turns.active { routeIfPossible() }
         }
-        func refresh(_ key: String) async throws {
+        @discardableResult
+        func refresh(_ key: String) async throws -> Bool {
             guard turns.active, !Task.isCancelled else { throw CancellationError() }
-            if try turns.store.summary(key)?.archived == true { return }
             do {
-                let updated = try await turns.refresh(key)
-                guard turns.active else { return }
+                if pendingRoute?.id != key, let cache = try turns.store.summary(key),
+                   cache.archived, !cache.awaitingLivePair { return true }
+                guard let updated = try await turns.refresh(key), turns.active else { return false }
+                if updated.phase == .playing { return false }
                 matchNotes[key] = nil
-                if let updated { try applyUpdate(updated) }
+                if pendingRoute?.id == key, pendingRoute?.owner == me.id { routeNeedsRefresh = false }
+                try applyUpdate(updated)
+                return true
             } catch {
                 if turns.active { matchNotes[key] = "Match sync paused. Tap to retry." }
                 throw error
@@ -76,20 +86,21 @@ extension Arena {
             // A failed outbox item shouldn't block unrelated invitations.
             var pending = try turns.store.records(active: true).filter(\.needsTurnRefresh).map(\.id)
             if let route = pendingRoute, route.owner == me.id { pending.insert(route.id, at: 0) }
-            for key in Set(pending) { try? await refresh(key) }
+            for key in Set(pending) { _ = try? await refresh(key) }
             let key = "arena.matches." + me.id
             var cursor = UserDefaults.standard.integer(forKey: key)
+            var clean = true
             while turns.active && !Task.isCancelled {
                 let page = try await turns.transport.changes(after: cursor)
                 guard page.cursor >= cursor, !page.more || page.cursor > cursor else { throw MatchError.invalid }
-                var failed = false
                 for id in page.ids {
-                    do { try await refresh(id) } catch { failed = true }
+                    if (try? await refresh(id)) != true { clean = false }
                 }
                 guard turns.active, !Task.isCancelled else { return }
-                if failed { break }
+                // Don't let a busy or incompatible game hide later invitations,
+                // but keep the last fully applied cursor for the next retry.
                 cursor = page.cursor
-                UserDefaults.standard.set(cursor, forKey: key)
+                if clean { UserDefaults.standard.set(cursor, forKey: key) }
                 if !page.more { break }
             }
             if turns.active { networkNote = nil }
@@ -128,7 +139,7 @@ extension Arena {
             friendProfile = nil
             return
         }
-        guard let route = pendingRoute, route.owner == me.id,
+        guard !routeNeedsRefresh, let route = pendingRoute, route.owner == me.id,
               let record = try? store?.summary(route.id) else { return }
         pendingRoute = nil
         tab = .home
@@ -206,6 +217,13 @@ extension Arena {
             return false
         }
         room.persist = { [weak self] match in self?.resolveLive(match, store: store) }
+        room.abandonLobby = { [weak self] in
+            guard let self, self.store === store, let turns = self.turns else { return }
+            do {
+                try turns.abandonLobby(game.record.id)
+                self.submit(game.record.id)
+            } catch { self.report(error) }
+        }
         room.warning = { [weak self] in self?.feedback(.warning) }
         cloud.stop()
         live = room

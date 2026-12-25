@@ -207,8 +207,10 @@ nonisolated struct MatchRecord: Codable, Equatable, Identifiable, Sendable {
         return .resolve(local, rival)
     }
     var canReview: Bool { local != nil }
+    var awaitingLivePair: Bool { plan.mode == .live && phase == .interrupted }
     var needsTurnRefresh: Bool {
-        !archived && [.sending, .submitting, .declining].contains(phase)
+        [.sending, .submitting, .declining].contains(phase) ||
+            (plan.mode == .live && [.claimedElsewhere, .waiting].contains(phase))
     }
     var canDecline: Bool {
         hostID != me.id && claimID == nil &&
