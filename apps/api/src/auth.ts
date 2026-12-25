@@ -98,6 +98,20 @@ auth.delete("/me", async (c) => {
   if (payload.sub !== appleID || !refresh_token) fail(403, "Use the same Apple Account.");
   const revoked = await post("revoke", { token: refresh_token, token_type_hint: "refresh_token" });
   if (!revoked.ok) fail(502, "Apple couldn't revoke access. Try again.");
-  await c.var.db.delete(users).where(owner);
+  const db = c.env.DB, id = c.var.me.id;
+  // A completed comparison is also the surviving player's history. Keep it
+  // without the deleted profile, but never keep an unrevealed round or match
+  // a new opponent with a deleted player. Give each closure its own cursor.
+  await db.batch([
+    db.prepare("DELETE FROM users WHERE id = ? AND appleID = ?").bind(id, appleID),
+    db.prepare(`DELETE FROM matches WHERE (host = ?1 OR guest = ?1) AND
+      (guest IS NULL OR NOT EXISTS (SELECT 1 FROM users WHERE id IN (matches.host, matches.guest)))`).bind(id),
+    db.prepare(`DELETE FROM results WHERE owner = ?1 AND matchID IN
+      (SELECT id FROM matches WHERE (host = ?1 OR guest = ?1) AND completed IS NULL)`).bind(id),
+    db.prepare(`WITH closing AS MATERIALIZED (
+      SELECT id, (SELECT MAX(revision) FROM matches) + ROW_NUMBER() OVER (ORDER BY id) AS next
+      FROM matches WHERE (host = ?1 OR guest = ?1) AND completed IS NULL AND declined = 0
+    ) UPDATE matches SET declined = 1, revision = closing.next FROM closing WHERE matches.id = closing.id`).bind(id),
+  ]);
   return c.json({ ok: true });
 });

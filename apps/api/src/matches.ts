@@ -70,7 +70,8 @@ games.post("/", async (c) => {
     await db.batch([
       db.prepare(`UPDATE matches SET guest = ?1, joinID = ?2, accepted = 1, revision = ${nextRevision}
         WHERE id = (SELECT id FROM matches WHERE mode = 'quick' AND guest IS NULL
-          AND declined = 0 AND host <> ?1 AND NOT EXISTS (SELECT 1 FROM blocks b
+          AND declined = 0 AND host <> ?1 AND EXISTS (SELECT 1 FROM users WHERE id = matches.host)
+          AND NOT EXISTS (SELECT 1 FROM blocks b
             WHERE (b.owner = ?1 AND b.target = matches.host) OR (b.owner = matches.host AND b.target = ?1))
           ORDER BY created, id LIMIT 1)
         AND NOT EXISTS (SELECT 1 FROM matches WHERE id = ?2 OR joinID = ?2)`).bind(me, id),

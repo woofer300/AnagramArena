@@ -44,6 +44,8 @@ beforeAll(async () => {
           ROOMS: { type: "durable-object", worker: "arena", exportName: "LiveRoom" },
           APPLE_CLIENT_ID: { type: "text", value: audience },
           APPLE_TEAM_ID: { type: "text", value: "test-team" },
+          APPLE_PRIVATE_KEY: { type: "text", value: pem },
+          APPLE_KEY_ID: { type: "text", value: "test-apple" },
           APNS_PRIVATE_KEY: { type: "text", value: pem },
           APNS_KEY_ID: { type: "text", value: "test-key" },
           APNS_ENVIRONMENT: { type: "text", value: "sandbox" },
@@ -58,6 +60,15 @@ beforeAll(async () => {
               if (request.headers.get("apns-topic") !== audience) return new Response(null, { status: 403 });
               pushes.push(await request.json() as typeof pushes[number]);
               return new Response(null);
+            }
+            if (request.url === "https://appleid.apple.com/auth/token") {
+              const fields = new URLSearchParams(await request.text());
+              const { identityToken } = await authorization(fields.get("code")!);
+              return Response.json({ id_token: identityToken, refresh_token: "test-refresh" });
+            }
+            if (request.url === "https://appleid.apple.com/auth/revoke") {
+              const fields = new URLSearchParams(await request.text());
+              return new Response(null, { status: fields.get("token") === "test-refresh" ? 200 : 400 });
             }
             if (request.url !== "https://appleid.apple.com/auth/keys") throw Error("Unexpected outbound request");
             return Response.json({ keys: [{ ...jwk, kid: "test", alg: "RS256" }] });

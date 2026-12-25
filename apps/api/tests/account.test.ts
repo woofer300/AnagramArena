@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { authorization, json, player, request } from "./worker";
+import { board, challenge, round } from "./game";
+import { authorization, json, player, request, worker } from "./worker";
 
 test("Apple signatures, audience, nonce binding, single use and session revocation", async () => {
   const credentials = await authorization("alice");
@@ -25,6 +26,41 @@ test("canonical username collisions do not merge accounts", async () => {
   expect((await request("/me", second.token, "PATCH", { name: "!" })).status).toBe(400);
   expect((await player("first")).id).toBe(first.id);
   expect(await json("/me", second.token)).toEqual({ id: second.id, name: "second" });
+});
+
+test("deletion revokes sessions and unshared games without erasing the other player's completed history", async () => {
+  const { host, guest, path } = await challenge("remove");
+  const remove = async (subject: string, code = subject) =>
+    request("/me", host.token, "DELETE", { ...await authorization(subject), code });
+  expect((await remove(guest.name)).status).toBe(403);
+  expect((await remove(host.name, guest.name)).status).toBe(403);
+  const pending = [board(), board()];
+  for (const plan of pending) {
+    await json("/matches", host.token, "POST", { plan, opponentID: guest.id });
+  }
+  await json("/matches", host.token, "POST", { plan: board("quick") });
+  const play = async (match: string, token: string) => {
+    const attempt = crypto.randomUUID();
+    await json(`${match}/start`, token, "POST", { attempt });
+    await json(`${match}/result`, token, "PUT", { attempt, round: round() });
+  };
+  await play(`/matches/${pending[0]!.id}`, host.token);
+  await json(`${path}/accept`, guest.token, "POST");
+  await play(path, host.token);
+  await play(path, guest.token);
+  const { cursor } = await json<{ cursor: number }>("/matches", guest.token);
+  expect((await remove(host.name)).status).toBe(200);
+  expect((await request("/me", host.token)).status).toBe(401);
+  expect(await json("/friends", guest.token)).toMatchObject({ friends: [] });
+  expect(await json(`/matches?after=${cursor}`, guest.token)).toMatchObject({ ids: pending.map(p => p.id).sort() });
+  for (const { id } of pending) {
+    expect(await json(`/matches/${id}`, guest.token)).toMatchObject({ declined: true, opponent: { name: "Deleted player" } });
+  }
+  expect(await json(path, guest.token)).toMatchObject({ local: round(), rival: round(), outcome: "tie" });
+  const db = await worker.getD1Database("DB");
+  expect(await db.prepare("SELECT COUNT(*) AS n FROM results WHERE owner = ?").bind(host.id).first("n")).toBe(1);
+  expect(await db.prepare("SELECT id FROM matches WHERE host = ? AND guest IS NULL").bind(host.id).first()).toBeNull();
+  expect((await player(host.name)).id).not.toBe(host.id);
 });
 
 test("binary history stays private and stale saves cannot overwrite newer revisions", async () => {
