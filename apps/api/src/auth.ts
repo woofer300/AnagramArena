@@ -2,8 +2,9 @@ import { and, eq, gt, lt } from "drizzle-orm";
 import { Hono, type MiddlewareHandler } from "hono";
 import { createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT } from "jose";
 import { z } from "zod";
-import { nonces, sessions, users, withdraw } from "./db";
+import { nonces, sessions, users } from "./db";
 import { type ArenaEnv, type RequestContext, fail, read, sha256, token } from "./http";
+import { withdraw } from "./withdraw";
 
 const apple = "https://appleid.apple.com";
 const keys = createRemoteJWKSet(new URL("/auth/keys", apple));
@@ -101,14 +102,13 @@ auth.delete("/me", async (c) => {
   const db = c.env.DB, id = c.var.me.id;
   // A completed comparison is also the surviving player's history. Keep it
   // without the deleted profile, but never keep an unrevealed round or match
-  // a new opponent with a deleted player. Give each closure its own cursor.
-  await db.batch([
+  // a new opponent with a deleted player.
+  await withdraw(c, [
     db.prepare("DELETE FROM users WHERE id = ? AND appleID = ?").bind(id, appleID),
     db.prepare(`DELETE FROM matches WHERE (host = ?1 OR guest = ?1) AND
       (guest IS NULL OR NOT EXISTS (SELECT 1 FROM users WHERE id IN (matches.host, matches.guest)))`).bind(id),
     db.prepare(`DELETE FROM results WHERE owner = ?1 AND matchID IN
       (SELECT id FROM matches WHERE (host = ?1 OR guest = ?1) AND completed IS NULL)`).bind(id),
-    withdraw(db, id),
   ]);
   return c.json({ ok: true });
 });

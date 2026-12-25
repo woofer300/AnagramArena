@@ -180,6 +180,13 @@ export class LiveRoom extends DurableObject<Bindings> {
   }
 
   private closeRoom() {
-    for (const socket of this.ctx.getWebSockets()) socket.close(1000, "Room closed");
+    for (const socket of this.ctx.getWebSockets()) {
+      if (socket.readyState !== WebSocket.OPEN) continue;
+      const { id, start } = seat(socket);
+      // End a waiting lobby immediately, without waiting for the transport's
+      // close handshake. A running round keeps its original local deadline.
+      if (!start || Date.now() < start) socket.send(JSON.stringify({ id, message: { cancel: {} } }));
+      socket.close(1000, "Room closed");
+    }
   }
 }

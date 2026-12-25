@@ -96,14 +96,3 @@ export const results = sqliteTable("results", {
   forfeited: integer({ mode: "boolean" }).notNull(),
   tape: blob({ mode: "buffer" }),
 }, (r) => [primaryKey({ columns: [r.matchID, r.owner] })]);
-
-// Withdraw a player's open games on account deletion, or just the games
-// against one opponent on a block. Each closure needs a distinct sync cursor.
-export function withdraw(db: D1Database, owner: string, opponent: string | null = null) {
-  return db.prepare(`WITH closing AS MATERIALIZED (
-    SELECT id, (SELECT MAX(revision) FROM matches) + ROW_NUMBER() OVER (ORDER BY id) AS next
-    FROM matches WHERE (host = ?1 OR guest = ?1) AND (?2 IS NULL OR host = ?2 OR guest = ?2)
-      AND completed IS NULL AND declined = 0
-  ) UPDATE matches SET declined = 1, revision = closing.next FROM closing WHERE matches.id = closing.id`)
-    .bind(owner, opponent);
-}
