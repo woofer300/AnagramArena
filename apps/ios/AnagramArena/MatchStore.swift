@@ -321,6 +321,7 @@ final class MatchStore {
             guard var match = try load(record.id), let start = record.started else { continue }
             if record.local == nil { try match.record.finish(Performance(start: start, forfeited: true)) }
             if record.plan.mode == .live { match.record.phase = .interrupted }
+            match.detail.startUptime = nil
             try save(match)
         }
     }

@@ -11,12 +11,14 @@ nonisolated struct Contacts: Codable, Equatable, Sendable {
 
 nonisolated enum FriendLink {
     static var site: URL? {
+        let configured = Bundle.main.object(forInfoDictionaryKey: "ArenaWebHost") as? String
         #if DEBUG
-        let host = ProcessInfo.processInfo.environment["ARENA_WEB_HOST"] ?? "anagramarena.example"
+        guard let host = ProcessInfo.processInfo.environment["ARENA_WEB_HOST"] ?? configured else { return nil }
         #else
-        guard let host = Bundle.main.object(forInfoDictionaryKey: "ArenaWebHost") as? String else { return nil }
+        guard let host = configured, !host.hasSuffix(".example") else { return nil }
         #endif
-        return URL(string: "https://\(host)/invite/")
+        guard !host.isEmpty, let url = URL(string: "https://\(host)/invite/"), url.host == host else { return nil }
+        return url
     }
 
     // The static fallback page doesn't need a token. Fragments stay on-device.
@@ -186,7 +188,9 @@ final class ArenaAccount {
 
     func shareLink() async throws -> URL {
         nonisolated struct Link: Decodable, Sendable { let token: String }
-        guard let api, let site = FriendLink.site else { throw MatchError.unavailable }
+        guard let api, let site = FriendLink.site else {
+            throw ServiceError(status: 0, message: "Friend links aren't configured in this build.")
+        }
         let link: Link = try await api.call("friend-link", method: "POST")
         guard api.token == session?.token,
               let url = URL(string: site.absoluteString + "#" + link.token),

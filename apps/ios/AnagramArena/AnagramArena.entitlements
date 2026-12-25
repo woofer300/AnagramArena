@@ -4,15 +4,13 @@
 <dict>
 	<key>aps-environment</key>
 	<string>development</string>
-	<key>com.apple.developer.game-center</key>
-	<true/>
-	<key>com.apple.developer.icloud-container-identifiers</key>
+	<key>com.apple.developer.applesignin</key>
 	<array>
-		<string>iCloud.com.chrisvoon.AnagramArena</string>
+		<string>Default</string>
 	</array>
-	<key>com.apple.developer.icloud-services</key>
+	<key>com.apple.developer.associated-domains</key>
 	<array>
-		<string>CloudKit</string>
+		<string>applinks:$(ARENA_WEB_HOST:default=anagramarena.example)</string>
 	</array>
 </dict>
 </plist>

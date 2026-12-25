@@ -15,13 +15,16 @@ nonisolated struct ArenaAPI: Sendable {
     private let send: Transport
 
     static var baseURL: URL? {
+        let configured = Bundle.main.object(forInfoDictionaryKey: "ArenaAPIURL") as? String
         #if DEBUG
-        let address = ProcessInfo.processInfo.environment["ARENA_API_URL"] ?? "http://127.0.0.1:8787/v1"
+        let address = ProcessInfo.processInfo.environment["ARENA_API_URL"]
+            ?? configured.flatMap { $0.isEmpty ? nil : $0 } ?? "http://127.0.0.1:8787/v1"
         #else
-        guard let address = Bundle.main.object(forInfoDictionaryKey: "ArenaAPIURL") as? String,
-              address.hasPrefix("https://") else { return nil }
+        guard let address = configured, address.hasPrefix("https://") else { return nil }
         #endif
-        return URL(string: address)
+        guard let url = URL(string: address), url.host != nil, url.user == nil, url.password == nil,
+              url.query == nil, url.fragment == nil else { return nil }
+        return url
     }
 
     init(root: URL? = baseURL, token: String? = nil, send: @escaping Transport = { request in

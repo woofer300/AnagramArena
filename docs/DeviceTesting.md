@@ -30,7 +30,7 @@ the test process only. It uses the real Swift HTTP and WebSocket transports,
 the bundled board index, two in-memory SwiftData profiles, D1 and a live room.
 
 ```sh
-ARENA_IOS_SIMULATOR=<simulator-uuid> corepack pnpm --filter @arena/api test tests/ios.test.ts
+ARENA_IOS_SIMULATOR="simulator-uuid" corepack pnpm --filter @arena/api test tests/ios.test.ts
 ```
 
 ## Separate, manual release prerequisites
@@ -48,15 +48,18 @@ supply credentials. Before testing production-like online play:
    secrets or a gitignored `.dev.vars`, not the app bundle or Git. Keys are PKCS#8
    PEM. Set `APNS_ENVIRONMENT` to `sandbox` for development and `production`
    for distribution, including TestFlight. Never mix device tokens across them.
-3. Keep the bundle ID and signing team. After developer approval, enable Sign in
-   with Apple, Associated Domains (`applinks:<site-host>`) and Push Notifications
-   for the App ID and target. Retire the old Game Center and iCloud/CloudKit
-   capabilities. Regenerate and inspect the provisioning profile and signed
-   entitlements. No runtime code depends on those old services.
-4. Provide the release Info.plist strings `ArenaAPIURL` (HTTPS base including
-   `/v1`) and `ArenaWebHost` (host name only). Without them release builds stay
-   offline. Debug builds use scheme environment variables `ARENA_API_URL` and
-   `ARENA_WEB_HOST`, defaulting to simulator loopback and an example host. A
+3. Keep the bundle ID and signing team. The project declares Sign in with Apple,
+   Associated Domains (`applinks:<site-host>`) and Push Notifications. Separately
+   enable them on the App ID and verify the provisioning profile and signed app.
+   Neither Game Center nor iCloud is required. Don't remove legacy containers
+   or any user data as part of enabling the new capabilities.
+4. Set the Xcode build settings `ARENA_API_URL` (HTTPS base including `/v1`)
+   and `ARENA_WEB_HOST` (host name only) per environment. These populate the
+   app-specific Info.plist keys `ArenaAPIURL` and `ArenaWebHost`; the latter
+   setting also populates the Associated Domains entitlement. The release
+   build disables unconfigured endpoints. In Debug, scheme environment
+   variables of the same names override the client URLs, not the entitlement.
+   The development defaults are simulator loopback and an example host. A
    phone cannot reach a Mac via loopback. Use a trusted HTTPS endpoint for
    testing on physical devices. Do not use real credentials with local mocks.
 5. Serve `/.well-known/apple-app-site-association` as JSON on the same site,
@@ -65,6 +68,8 @@ supply credentials. Before testing production-like online play:
    without it. Links retain their token in the URL fragment, not server logs.
 6. Review the privacy policy, data retention, App Store privacy declarations,
    backup/restore and account deletion with the operator before publishing.
+   The manifest's Contacts category describes the in-app social graph, not
+   address book access. Device ID covers the optional APNs registration.
    Do not infer ownership of a previous prerelease account from a nickname.
    Old records stay in their original on-device namespace; no legacy Apple
    matchmaking, iCloud transfer or automatic guest-to-account merge is provided.

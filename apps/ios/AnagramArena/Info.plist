@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>ArenaAPIURL</key>
+	<string>$(ARENA_API_URL)</string>
+	<key>ArenaWebHost</key>
+	<string>$(ARENA_WEB_HOST:default=anagramarena.example)</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>UILaunchScreen</key>
