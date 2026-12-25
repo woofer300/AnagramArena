@@ -125,6 +125,11 @@ Design an original, polished portrait iPhone game. Aim for a modern competitive 
 - `HistoryService` exchanges binary property lists through Hono. `CloudSync` downloads revision pages, then merges small batches of dirty local records against the latest server versions. Persist an entire page before advancing the cursor. Never delete local history because a remote record is missing. Reject a mismatched plan, owner or contradictory result. Prefer completed results and confirmed delivery, preserve available recordings and merge bookmarks by last edit. Merge sound, haptics and saved solo setup by individual edit dates. Reconcile again against local state before clearing upload flags.
 - Scope cursors, pending saves, preferences and visible history by account. Retry on foregrounding, local changes, Home pull-to-refresh, Settings sync and periodically while active. Defer synchronization during play or a live lobby. Show errors in Settings rather than blocking gameplay. The service does not need contacts, player photos or precomputed statistics.
 
+## Static website
+
+- `apps/web` builds an independent Astro advertisement and support site, not a browser game. Ship static HTML, CSS, local fonts and optimized images without a client runtime, database bindings or requests to the game service. Keep the App Store link off the site until a listing is configured.
+- Serve the Apple association file at `/.well-known/apple-app-site-association` as JSON without a redirect. A friend link uses `/invite/#<token>`; the website shows generic installation and sign-in instructions. Only the signed-in app resolves the fragment, and a separate tap is required to send a request.
+
 ## Verification
 
 Run the `AnagramArena` scheme's app and UI suites on compact and large simulators. Injected transports exercise delivery and conflict handling without contacting another player. Follow [Apple services and two-device checks](docs/DeviceTesting.md) before treating Apple sign-in, multiplayer, notifications or private sync as verified on devices. Run the Worker tests against local D1 and Durable Objects.

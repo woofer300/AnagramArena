@@ -1,0 +1,53 @@
+---
+import { Image } from "astro:assets";
+import Site from "../layouts/Site.astro";
+import Lanes from "../components/Lanes.astro";
+import { storeURL } from "../site";
+import icon from "../../../ios/AnagramArena/Assets.xcassets/AppIcon.appiconset/Arena.png";
+---
+<Site title="Friend invitation | Anagram Arena" description="Open a shared friend profile in Anagram Arena for iPhone." noindex>
+  <div class="invite">
+    <div class="orbit"><Lanes /></div>
+    <Image src={icon} alt="" width={240} height={240} format="webp" loading="eager" />
+    <h1>You're <span class="accent">invited.</span></h1>
+    <p>A friend shared their Anagram Arena profile. Open the original link on your iPhone with the app installed, then sign in to see who sent it.</p>
+    <p>Tap <strong>Add friend</strong> to send a request. Opening a link never adds anyone automatically.</p>
+    {storeURL ? (
+      <a class="key" href={storeURL}>Get it on the App Store <span aria-hidden="true">&nearr;</span></a>
+    ) : (
+      <a class="key" href="/">Explore Anagram Arena</a>
+      <p class="coming">Coming soon to iPhone</p>
+    )}
+    <a class="link" href="/support/#links">Trouble opening a friend link?</a>
+  </div>
+</Site>
+
+<style>
+  .invite {
+    position: relative;
+    isolation: isolate;
+    overflow: clip;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: calc(73svh + var(--header));
+    text-align: center;
+    margin-top: calc(-1 * var(--header));
+    padding: calc(var(--header) + clamp(48px, 6vw, 96px)) var(--gutter) 88px;
+    background: radial-gradient(ellipse 460px 320px at 50% 30%, #24534f, transparent);
+  }
+  .orbit { position: absolute; top: calc(var(--header) - 24px); z-index: -1; width: min(700px, 100vw); transform: rotate(8deg); opacity: .52; }
+  .invite img {
+    width: clamp(100px, 9vw, 132px);
+    border-radius: 23%;
+    box-shadow: 0 16px 32px #0004, 0 0 0 1px #6be8c744;
+    transform: rotate(-6deg);
+  }
+  h1 { margin-block: 44px 24px; font-size: clamp(2.9rem, 8.9vw, 6.5rem); }
+  p { color: #c6d9d5; font-size: 1.05rem; max-width: 32rem; text-wrap: pretty; }
+  p + p { margin-top: 14px; }
+  strong { color: var(--ivory); }
+  .key { margin-top: 30px; }
+  .coming { margin-top: 16px; font-size: .875rem; color: var(--subtle); }
+  .link { margin-top: 35px; }
+</style>

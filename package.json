@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "node \"$npm_execpath\" --parallel -r dev",
     "dev:api": "node \"$npm_execpath\" --filter @arena/api dev",
+    "dev:web": "node \"$npm_execpath\" --filter @arena/web dev",
+    "build:web": "node \"$npm_execpath\" --filter @arena/web build",
+    "preview:web": "node \"$npm_execpath\" --filter @arena/web preview",
     "db:generate": "node \"$npm_execpath\" --filter @arena/api db:generate",
     "db:migrate:local": "node \"$npm_execpath\" --filter @arena/api db:migrate:local",
     "test": "node \"$npm_execpath\" -r test",

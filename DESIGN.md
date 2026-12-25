@@ -218,6 +218,16 @@ Explicit exits skip the hold. Backgrounding preserves the board and running cloc
 On return show the remaining time or normal timeout feedback. If the player
 left during the hold, transition to Results immediately.
 
+## Static site
+
+The [Astro landing page](apps/web/src/pages/index.astro) uses the iOS
+wordmark, icon, palette, lanes and letter keys. Set headlines in italic
+Barlow Condensed ExtraBold and body text in Manrope. The phone images come
+from the timed round and comparison attachments, not a second game UI.
+Show the round beside the headline on desktop and below it on narrow screens.
+The floating letters and scoring examples are illustrations, not controls.
+The friend link fallback must not display, look up or send a player identity.
+
 ## Updating the references
 
 For an intentional change, compare the rendered screen with the relevant

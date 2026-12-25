@@ -1,0 +1,19 @@
+{
+  "name": "@arena/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "wrangler dev --local --port 4321",
+    "typecheck": "astro check"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "astro": "^7.5.3",
+    "typescript": "~5.9.3",
+    "wrangler": "4.177.0"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["4A2J4BR542.com.chrisvoon.AnagramArena"],
+        "components": [{ "/": "/invite/" }]
+      }
+    ]
+  }
+}

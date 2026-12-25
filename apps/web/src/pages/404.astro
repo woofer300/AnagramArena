@@ -1,0 +1,15 @@
+---
+import Site from "../layouts/Site.astro";
+---
+<Site title="Page not found | Anagram Arena" description="This page is not available." noindex>
+  <div class="wrap missing">
+    <p class="eyebrow">404</p>
+    <h1>Page not found.</h1>
+    <a href="/" class="key">Back to Anagram Arena</a>
+  </div>
+</Site>
+
+<style>
+  .missing { padding-block: 14vh; min-height: 70vh; }
+  .key { margin-top: 36px; }
+</style>

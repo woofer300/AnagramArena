@@ -1,0 +1,309 @@
+---
+import Site from "../layouts/Site.astro";
+import Phone from "../components/Phone.astro";
+import Lanes from "../components/Lanes.astro";
+import round from "../../../../docs/design/timed-round.png";
+import comparison from "../../../../docs/design/timed-comparison.png";
+import { storeURL } from "../site";
+
+const examples = [
+  { word: "CAT", points: "100" },
+  { word: "STAR", points: "400" },
+  { word: "CARTONS", points: "3,000" },
+];
+const modes = [
+  {
+    name: "Live match",
+    detail: "Race a friend in real time. Watch their score climb as you play.",
+    path: "M18 2 5 18h9l-1 12 14-17H17z",
+  },
+  {
+    name: "Friend challenge",
+    detail: "Send a board to a friend. Play your rounds together or hours apart.",
+    path: "M16 4a12 12 0 1 1-8.5 3.5L4 11M4 5v6h6m6-2v8l5 3",
+  },
+  {
+    name: "Play online",
+    detail: "Meet a new opponent for a 60-second round on the same seven letters.",
+    path: "M16 3a13 13 0 1 1 0 26 13 13 0 0 1 0-26Zm0 0c-8 6-8 20 0 26 8-6 8-20 0-26ZM3 16h26M5 9h22M5 23h22",
+  },
+  {
+    name: "Solo practice",
+    detail: "Chase a personal best or take the clock off. No sign-in or connection needed.",
+    path: "M16 16a6 6 0 1 0 0-12 6 6 0 0 0 0 12Zm-11 12c0-5 4-8 11-8s11 3 11 8Z",
+  },
+];
+---
+<Site
+  title="Anagram Arena | Head-to-head word game for iPhone"
+  description="Seven letters. Sixty seconds. Make as many words as you can in Anagram Arena. Play friends live, challenge them on your own time, or practice offline."
+>
+  <section class="hero" aria-labelledby="headline">
+    <div class="wrap stage">
+      <div class="intro">
+        <p class="eyebrow">Head-to-head word game</p>
+        <h1 id="headline">Seven letters.<br /><span class="accent">Sixty seconds.</span></h1>
+        <p class="lead">Find as many words as you can before time runs out. Race a friend live, play on your own time, or beat your best score solo.</p>
+        <div class="actions">
+          {storeURL ? (
+            <a class="key" href={storeURL}>Get it on the App Store <span aria-hidden="true">&nearr;</span></a>
+          ) : (
+            <>
+              <a class="key" href="#how-to-play">
+                How to play
+                <svg viewBox="0 0 20 20" width="21" height="21" fill="none" aria-hidden="true">
+                  <path d="M10 2.5v15m-6-6 6 6 6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </a>
+              <span class="availability">
+                <svg viewBox="0 0 18 24" width="17" height="23" fill="none" aria-hidden="true">
+                  <rect x="2.5" y="1.5" width="13" height="21" rx="3" stroke="currentColor" stroke-width="1.7" />
+                  <path d="M7 4h4M7.5 20h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                </svg>
+                Coming soon to iPhone
+              </span>
+            </>
+          )}
+        </div>
+      </div>
+      <div class="showcase">
+        <div class="track"><Lanes /></div>
+        <div class="device">
+          <Phone screen={round} hero alt="Anagram Arena on iPhone: STAR is selected, with 15 words found and 24 seconds left." />
+        </div>
+        <div class="flying-keys" aria-hidden="true">
+          <span class="tile float-a">A</span>
+          <span class="tile float-r">R</span>
+          <span class="tile float-e">E</span>
+          <i class="glint first"></i>
+          <i class="glint second"></i>
+          <i class="glint third"></i>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="learn" id="how-to-play" aria-labelledby="learn-heading">
+    <div class="wrap split">
+      <div>
+        <p class="eyebrow">How to play</p>
+        <h2 id="learn-heading">Start small.<br /><span class="accent">Go long.</span></h2>
+        <p class="lead">Tap three or more letters and hit Submit. The tiles come right back. Each word scores once, and longer words are worth more.</p>
+        <a class="link" href="/support/#scoring">See all word scores <span aria-hidden="true">&rarr;</span></a>
+      </div>
+      <ul class="words" aria-label="Three words from the same seven tiles">
+        {examples.map(({ word, points }) => (
+          <li aria-label={`${word}: ${points} points`}>
+            {Array.from(word).map((letter) => <span class="tile" aria-hidden="true">{letter}</span>)}
+            <span class="leader"></span>
+            <strong>+{points}</strong>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+  <section class="modes" id="modes" aria-labelledby="modes-heading">
+    <div class="wrap split">
+      <div class="review">
+        <Phone screen={comparison} alt="After both rounds finish, compare words and scores side by side, then watch the replay." />
+      </div>
+      <div>
+        <p class="eyebrow">Game modes</p>
+        <h2 id="modes-heading">Pick your pace.</h2>
+        <ul class="options">
+          {modes.map(({ name, detail, path }) => (
+            <li>
+              <svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true">
+                <path d={path} stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+              </svg>
+              <div>
+                <h3>{name}</h3>
+                <p>{detail}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  </section>
+</Site>
+
+<style>
+  .hero {
+    margin-top: calc(-1 * var(--header));
+    padding-top: var(--header);
+    overflow: clip;
+    background:
+      radial-gradient(ellipse 37% 60% at 77% 40%, #327166a6, transparent),
+      radial-gradient(ellipse 60% 70% at 64% 71%, #133d3d, transparent),
+      linear-gradient(115deg, #0a2024 4%, #0c272a 35%, #102f30 68%, #092023);
+    position: relative;
+  }
+  .hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    opacity: .036;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' width='160' height='160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23n)' d='M0 0h160v160H0z'/%3E%3C/svg%3E");
+    pointer-events: none;
+  }
+  .stage, .split {
+    display: grid;
+    align-items: center;
+    grid-template-columns: 54% 46%;
+  }
+  .stage { padding-block: clamp(36px, 3.6vw, 68px) clamp(76px, 7vw, 128px); }
+  .intro { position: relative; z-index: 1; padding-bottom: 1rem; animation: enter .62s both; }
+  h1 {
+    margin-left: -.035em;
+    font-size: clamp(1px, 7.88vw, 107px);
+    line-height: .935;
+    letter-spacing: -.023em;
+    white-space: nowrap;
+  }
+  .intro .eyebrow { margin-bottom: clamp(21px, 2.1vw, 32px); }
+  .lead {
+    margin-top: clamp(22px, 2.2vw, 34px);
+    font-weight: 550;
+    font-size: clamp(1.05rem, 1.43vw, 1.27rem);
+    letter-spacing: -.015em;
+    line-height: 1.58;
+    max-width: 25em;
+    color: #c5d8d4;
+    text-wrap: pretty;
+  }
+  .actions { display: flex; align-items: center; gap: 28px; margin-top: clamp(30px, 2.9vw, 48px); }
+  .availability {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--subtle);
+    font-size: .92rem;
+    font-weight: 700;
+    letter-spacing: -.013em;
+  }
+  .showcase { position: relative; display: grid; place-items: center; container-type: inline-size; }
+  .track { position: absolute; width: 216%; aspect-ratio: 1180/620; transform: translate(3%, -3%); }
+  .device {
+    position: relative;
+    width: 54%;
+    transform: translateX(2%) rotate(9deg);
+    animation: settle .9s cubic-bezier(.22, .72, .25, 1) both;
+  }
+  .tile {
+    --side: #b2beb3;
+    display: grid;
+    place-items: center;
+    width: 1.45em;
+    height: 1.65em;
+    border-radius: 24%;
+    color: var(--deep);
+    background: linear-gradient(155deg, white 11%, var(--ivory) 78%);
+    font-weight: 800;
+    line-height: 1;
+    box-shadow:
+      inset 0 0 .07em .02em #ffffffa8,
+      inset 0 -.05em .03em #1c2b290f,
+      0 .13em var(--side),
+      0 .16em .04em #020c10a6,
+      0 .29em .34em #0002;
+  }
+  .float-a, .words li:last-child .tile {
+    --side: #86b937;
+    background: linear-gradient(155deg, #e8ff9d, var(--lime) 81%);
+  }
+  .flying-keys {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    animation: spread .85s .08s cubic-bezier(.25, .79, .33, 1) both;
+  }
+  .flying-keys .tile {
+    position: absolute;
+    font-size: var(--size);
+    width: 1.57em;
+    height: 1.72em;
+    border-radius: 22%;
+    box-shadow:
+      inset 0 0 .08em .03em #fff9, inset .025em -.04em .06em #15442b18,
+      .01em .085em var(--side), .02em .17em var(--side), .01em .21em .035em #234031,
+      -.06em .32em .26em -.05em #030d0da6, -.16em .7em .75em -.2em #05131880;
+  }
+  .float-a { --size: 12cqw; top: 47%; left: 2%; transform: perspective(360px) rotate(-18deg) rotateY(20deg) rotateX(13deg); }
+  .float-r { --size: 10cqw; top: 12%; right: 1%; transform: perspective(340px) rotate(19deg) rotateY(-22deg) rotateX(15deg); }
+  .float-e { --size: 7.5cqw; bottom: 14%; right: 8%; transform: perspective(220px) rotate(-12deg) rotateY(-18deg) rotateX(20deg); }
+  .glint {
+    position: absolute;
+    background: var(--mint);
+    width: 4.75cqw;
+    aspect-ratio: 1;
+    clip-path: polygon(50% 0, 62% 37%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 37%);
+  }
+  .first { top: 17%; left: 11%; transform: rotate(-9deg); background: var(--lime); }
+  .second { top: 54%; right: 7%; transform: rotate(9deg) scale(.75); }
+  .third { bottom: 16%; left: 4%; transform: scale(.6); }
+  .learn { background: #07181c; border-block: 1px solid var(--rule); }
+  .split { padding-block: clamp(84px, 8.5vw, 142px); grid-template-columns: 46% 46%; gap: 8%; }
+  .learn .link { display: inline-block; margin-top: 20px; }
+  .learn .link span { display: inline-block; margin-left: 5px; }
+  ul { padding: 0; list-style: none; margin: 0; }
+  .words { container-type: inline-size; }
+  .words li { display: flex; gap: 1.25cqw; align-items: center; font-size: 6.3cqw; }
+  .words li + li { margin-top: 5.6cqw; }
+  .words .leader { flex: 1; border-bottom: 2px dotted #375655; margin-inline: 1.1cqw; }
+  .words strong { color: var(--lime); font-size: .74em; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .modes {
+    overflow: clip;
+    background: radial-gradient(ellipse 35% 60% at 26% 57%, #22514e, transparent);
+  }
+  .review { width: 55%; margin: auto; transform: rotate(-6deg); }
+  .options { margin-top: 2.4rem; }
+  .options li { display: flex; align-items: start; gap: 22px; }
+  .options li + li { padding-top: 1.3rem; margin-top: 1.3rem; border-top: 1px solid var(--rule); }
+  .options svg { color: var(--mint); }
+  .options h3 { font-size: 1.32rem; line-height: 1.35; letter-spacing: -.035em; }
+  .options p { margin-top: .32rem; color: var(--subtle); max-width: 26em; }
+
+  @keyframes enter { from { opacity: 0; transform: translateY(16px); } }
+  @keyframes settle { from { opacity: 0; transform: translate(6%, 4%) rotate(14deg); } }
+  @keyframes spread { from { opacity: 0; transform: scale(.72); } }
+  @media (min-width: 761px) and (max-width: 1040px) {
+    .lead { max-width: 93%; }
+    .actions { gap: 16px; }
+    .key { font-size: 1rem; gap: 12px; padding-inline: 18px; min-height: 50px; }
+    .availability { font-size: .8rem; gap: 6px; }
+    .review { width: min(74%, 290px); }
+  }
+  @media (max-width: 760px) {
+    .hero { background: radial-gradient(ellipse 78% 39% at 54% 71%, #285f59, transparent), linear-gradient(150deg, #0b2328, #103132); }
+    .stage, .split { grid-template-columns: 100%; gap: 58px; }
+    .stage { padding-block: clamp(38px, 7vw, 60px) 64px; }
+    .intro { text-align: center; padding-bottom: 0; }
+    .intro .eyebrow { justify-content: center; margin-bottom: 19px; }
+    h1 { font-size: min(14.75vw, 90px); line-height: .965; }
+    .lead { font-size: 1rem; max-width: 28rem; margin-top: 20px; }
+    .intro .lead { margin-inline: auto; text-wrap: balance; }
+    .actions { justify-content: center; gap: 18px; margin-top: 26px; }
+    .availability { font-size: .8rem; gap: 5px; }
+    .availability svg { height: 18px; }
+    .showcase { margin-inline: auto; width: min(100%, 442px); }
+    .device { width: 59%; transform: rotate(7deg); }
+    .float-a { left: -1.5%; }
+    .float-r { right: 0; }
+    .float-e { right: 3%; }
+    .split { padding-block: 68px; max-width: 510px; }
+    .words { padding-bottom: 8px; }
+    .modes { background: radial-gradient(ellipse 75% 28% at 48% 78%, #204b49, transparent); }
+    .review { grid-row: 2; width: min(62%, 246px); }
+    .options li { gap: 16px; }
+    .options h3 { font-size: 1.2rem; }
+    .options p { font-size: .95rem; }
+  }
+  @media (max-width: 405px) {
+    .actions { gap: 14px; }
+    .availability { font-size: .74rem; }
+    .key { padding-inline: 17px; gap: 10px; }
+  }
+  @media (max-width: 360px) {
+    .actions { flex-direction: column; gap: 20px; }
+  }
+</style>

@@ -1,0 +1,60 @@
+---
+import { getImage } from "astro:assets";
+import icon from "../../../ios/AnagramArena/Assets.xcassets/AppIcon.appiconset/Arena.png";
+import wordmark from "../../../ios/AnagramArena/Assets.xcassets/Wordmark.imageset/Wordmark.svg?url";
+import "../styles/base.css";
+
+interface Props {
+  title: string;
+  description: string;
+  noindex?: boolean;
+}
+
+const { title, description, noindex } = Astro.props;
+const favicon = await getImage({ src: icon, width: 180, format: "png" });
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#08191e" />
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    {noindex && <meta name="robots" content="noindex" />}
+    <link rel="icon" href={favicon.src} />
+    <link rel="apple-touch-icon" href={favicon.src} />
+    <title>{title}</title>
+  </head>
+  <body id="top">
+    <a href="#main" class="skip">Skip to content</a>
+    <header class="wrap masthead">
+      <a class="brand" href="/" aria-label="Anagram Arena home">
+        <img src={wordmark} alt="Anagram Arena" width="392" height="141" />
+      </a>
+      <nav aria-label="Main">
+        <a class="how-link" href="/#how-to-play">How to play</a>
+        <a href="/#modes">Game modes</a>
+        <a href="/support/" class="support-link">
+          Support
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M3.5 12.5 13 3M4.5 3H13v8.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </a>
+      </nav>
+    </header>
+    <main id="main"><slot /></main>
+    <footer class="wrap">
+      <a class="brand" href="#top" aria-label="Back to top">
+        <img src={wordmark} alt="Anagram Arena" width="392" height="141" />
+      </a>
+      <nav aria-label="More information">
+        <a href="/support/">Support</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="/terms/">Terms</a>
+      </nav>
+    </footer>
+  </body>
+</html>

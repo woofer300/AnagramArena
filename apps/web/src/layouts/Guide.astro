@@ -1,0 +1,57 @@
+---
+import Site from "./Site.astro";
+import { supportEmail } from "../site";
+
+interface Props {
+  label: string;
+  heading: string;
+  description: string;
+}
+const { label, heading, description } = Astro.props;
+---
+<Site title={`${label} | Anagram Arena`} description={description}>
+  <article class="wrap guide">
+    <div class="title">
+      <p class="eyebrow">{label}</p>
+      <h1>{heading}</h1>
+      {supportEmail && <a class="link" href={`mailto:${supportEmail}`}>Email support &nearr;</a>}
+    </div>
+    <div class="topics"><slot /></div>
+  </article>
+</Site>
+
+<style>
+  .guide {
+    display: grid;
+    grid-template-columns: .8fr 1.2fr;
+    gap: 8%;
+    align-items: start;
+    padding-block: clamp(52px, 6vw, 100px) clamp(80px, 9vw, 140px);
+  }
+  .title { position: sticky; top: 48px; }
+  .title .link { display: inline-block; margin-top: 30px; }
+  .topics { font-size: 1.075rem; color: #c7dbd7; line-height: 1.75; }
+  .topics :global(h2) {
+    margin-bottom: .65rem;
+    color: var(--ivory);
+    text-transform: none;
+    font: 800 1.5rem/1.3 Manrope, "Avenir Next", sans-serif;
+    letter-spacing: -.03em;
+    scroll-margin-top: 32px;
+  }
+  .topics :global(h2:not(:first-child)) {
+    border-top: 1px solid var(--rule);
+    padding-top: 2.15rem;
+    margin-top: 2.15rem;
+  }
+  .topics :global(p + p) { margin-top: 1rem; }
+  .topics :global(a) { color: var(--mint); font-weight: 700; }
+  .topics :global(a:hover) { color: var(--lime); }
+  @media (max-width: 900px) {
+    .guide { display: block; max-width: 650px; }
+    .title { position: static; margin-bottom: 44px; }
+    .title .link { margin-top: 18px; }
+    .topics { font-size: 1rem; }
+    .topics :global(h2) { font-size: 1.3rem; }
+  }
+</style>

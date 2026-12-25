@@ -1,0 +1,148 @@
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: italic;
+  font-weight: 800;
+  font-display: swap;
+  src: url("@fontsource/barlow-condensed/files/barlow-condensed-latin-800-italic.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: Manrope;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2") format("woff2");
+}
+
+:root {
+  color-scheme: dark;
+  --deep: #08191e;
+  --surface: #153539;
+  --ivory: #fffaeb;
+  --lime: #cafa62;
+  --mint: #6be8c7;
+  --subtle: #b0c9c7;
+  --rule: rgb(176 217 214 / 18%);
+  --gutter: clamp(22px, 6vw, 100px);
+  --header: clamp(92px, 8vw, 124px);
+  --display: italic 800 1em/0.96 "Barlow Condensed", Impact, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html { background: var(--deep); scroll-behavior: smooth; }
+body {
+  margin: 0;
+  color: var(--ivory);
+  background: radial-gradient(ellipse 85% 650px at 15% 0, #133337, transparent), var(--deep);
+  font: 550 1rem/1.6 Manrope, "Avenir Next", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible { outline: 3px solid var(--mint); outline-offset: 6px; }
+::selection { background: var(--lime); color: var(--deep); }
+.skip {
+  position: absolute;
+  z-index: 3;
+  top: 1rem;
+  left: 1rem;
+  padding: 0.5em 1em;
+  background: var(--deep);
+  transform: translateY(-200%);
+}
+.skip:focus { transform: none; }
+img { display: block; max-width: 100%; height: auto; }
+a { color: inherit; text-underline-offset: 0.25em; }
+a:hover { color: var(--lime); }
+svg { flex: none; }
+h1, h2, h3, p { margin: 0; }
+h1, h2 {
+  font: var(--display);
+  font-size: clamp(3.4rem, 5.6vw, 5.5rem);
+  text-transform: uppercase;
+  letter-spacing: -0.018em;
+  text-wrap: balance;
+}
+
+.wrap { width: min(1192px, 100% - 2 * var(--gutter)); margin-inline: auto; }
+.masthead, footer, nav { display: flex; align-items: center; }
+.masthead, footer { justify-content: space-between; }
+.masthead { height: var(--header); position: relative; z-index: 2; }
+.brand { display: block; width: clamp(120px, 11vw, 157px); }
+nav { gap: clamp(24px, 3vw, 52px); }
+nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  text-decoration: none;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+.support-link svg { color: var(--mint); }
+footer { padding-block: 42px 48px; border-top: 1px solid var(--rule); }
+footer .brand { width: 114px; }
+footer nav { color: var(--subtle); font-size: 0.93rem; }
+
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 0.88em;
+  color: var(--mint);
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.19em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  margin-bottom: 1.35rem;
+}
+.eyebrow::before {
+  content: "";
+  width: 1.82em;
+  height: 0.95em;
+  margin-left: 0.18em;
+  transform: skewX(-24deg);
+  background: repeating-linear-gradient(90deg, currentColor 0 24%, transparent 24% 38%);
+}
+.key {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 19px;
+  min-height: 58px;
+  padding: 12px 28px;
+  border-radius: 17px;
+  font-weight: 800;
+  font-size: 1.125rem;
+  letter-spacing: -0.025em;
+  text-decoration: none;
+  background: linear-gradient(#daff85, var(--lime));
+  color: var(--deep);
+  box-shadow: inset 0 1px 1px #ffffffe0, 0 5px #7dae34, 0 11px 16px #0003;
+}
+.key:hover { color: var(--deep); background: #deff95; }
+.key:active { transform: translateY(3px); box-shadow: 0 2px #7dae34; }
+.link { color: var(--mint); font-weight: 750; }
+.accent { color: var(--lime); }
+
+@media (max-width: 660px) {
+  :root { --header: 80px; }
+  .brand { width: 105px; }
+  .how-link { display: none; }
+  nav, footer nav { font-size: 0.85rem; gap: 1.25rem; }
+  nav a { gap: 4px; }
+  .support-link svg { width: 12px; }
+  .eyebrow { font-size: 0.69rem; margin-bottom: 1rem; }
+  .key { min-height: 52px; padding: 10px 22px; font-size: 1rem; gap: 14px; }
+  footer { padding-block: 32px; }
+  footer .brand { width: 90px; }
+}
+
+@media (max-width: 365px) {
+  nav, footer nav { gap: 12px; font-size: 0.79rem; }
+  .brand { width: 89px; }
+  .support-link svg { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; }
+}

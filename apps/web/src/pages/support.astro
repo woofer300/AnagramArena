@@ -1,0 +1,47 @@
+---
+import Guide from "../layouts/Guide.astro";
+---
+<Guide
+  label="Support"
+  heading="How can we help?"
+  description="How to score, play offline, add friends, recover a round, and manage notifications and your Anagram Arena account."
+>
+  <h2 id="scoring">How many points is a word worth?</h2>
+  <p>Tap letters to make a word, then tap Submit. Use each tile once per word. A new word in the game dictionary scores points. A repeat or a word outside the dictionary costs nothing.</p>
+  <dl aria-label="Points by word length">
+    {["100", "400", "1,200", "2,000", "3,000"].map((points, i) => (
+      <div><dt>{i + 3} letters</dt><dd>{points} points</dd></div>
+    ))}
+  </dl>
+  <p>Tap a selected tile to return it, or use Shuffle to clear your selection and rearrange the bank. At zero, the game submits your last selection for you.</p>
+
+  <h2>Can I practice offline?</h2>
+  <p>Yes. Choose Solo Practice for a timed or untimed round. Guest games stay on this device under the guest profile. Open Settings &rarr; How to Play to try the tutorial again.</p>
+
+  <h2 id="links">How do I add a friend?</h2>
+  <p>Sign in with Apple, choose a username, then go to Friends. Type at least two characters of their username and tap Add friend. Or tap Create friend link, then share it.</p>
+  <p>If a link opens in your browser, install the app and tap the original link again in Messages or Mail. If the link was revoked or the app still doesn&apos;t open, search for the username in Friends instead.</p>
+
+  <h2>Do we need to play at the same time?</h2>
+  <p>Only for a live match. For a friend challenge, either player can go first. Accepting an invitation doesn&apos;t start the clock. For public games, both players get seven letters and 60 seconds.</p>
+
+  <h2>Where are my results?</h2>
+  <p>Open Career &rarr; History under the profile you played with. You can see your own words and answers after you finish. A comparison appears once both results are confirmed.</p>
+  <p>If a submission is pending, reconnect and pull down on Home to retry. Use Settings &rarr; History sync for private history. A round marked On Another Device must be finished on the device that started it.</p>
+
+  <h2>What if I leave a round?</h2>
+  <p>Return to the same device. Your timer keeps running in the background. A disconnect alone is not a forfeit, but a live result may stay unconfirmed if the connection is lost. Choosing Forfeit concedes the round.</p>
+
+  <h2>How do I manage alerts?</h2>
+  <p>When signed in, choose Settings &rarr; Game notifications. You can also change alerts in iPhone Settings &rarr; Notifications &rarr; Anagram Arena. You can play without notifications.</p>
+
+  <h2 id="account">Can I remove a friend or delete my account?</h2>
+  <p>Open the menu beside a player in Friends to remove or block them. Use the link menu to revoke your own friend link.</p>
+  <p>To delete your account, open Settings &rarr; Delete account and confirm with the same Apple Account. This is permanent. Signing out alone keeps your account. Read <a href="/privacy/">what happens to your data</a>.</p>
+</Guide>
+
+<style>
+  dl { margin-block: 1.25em; }
+  dl div { display: flex; justify-content: space-between; padding-block: .55em; border-bottom: 1px solid var(--rule); }
+  dd { color: var(--lime); font-weight: 800; font-variant-numeric: tabular-nums; }
+</style>

@@ -1,0 +1,21 @@
+<svg class="lanes" viewBox="0 0 1180 620" fill="none" aria-hidden="true">
+  <defs>
+    <linearGradient id="track" x1="130" y1="0" x2="1000" y2="500" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6be8c7" stop-opacity="0" />
+      <stop offset=".35" stop-color="#6be8c7" stop-opacity=".35" />
+      <stop offset=".6" stop-color="#6be8c7" stop-opacity=".06" />
+      <stop offset="1" stop-color="#6be8c7" stop-opacity=".42" />
+    </linearGradient>
+  </defs>
+  <g transform="rotate(-24 590 310)">
+    {[0, 1, 2, 3, 4, 5, 6].map((lane) => (
+      <ellipse cx="590" cy="310" rx={495 + lane * 17} ry={157 + lane * 17} stroke="url(#track)" opacity={1 - lane * 0.09} />
+    ))}
+    <ellipse cx="590" cy="310" rx="529" ry="191" stroke="#cafa62" opacity=".68"
+      pathLength="1000" stroke-dasharray="28 972" stroke-dashoffset="-83" stroke-width="3" stroke-linecap="round" />
+  </g>
+</svg>
+
+<style>
+  .lanes { position: absolute; width: 100%; inset: 0; overflow: visible; pointer-events: none; }
+</style>

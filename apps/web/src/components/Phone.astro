@@ -1,0 +1,131 @@
+---
+import { Image } from "astro:assets";
+
+interface Props {
+  screen: ImageMetadata;
+  alt: string;
+  hero?: boolean;
+}
+const { screen, alt, hero = false } = Astro.props;
+---
+<div class="phone">
+  <i class="buttons" aria-hidden="true"></i>
+  <div class="glass">
+    <div class="status" aria-hidden="true">
+      <span>9:41</span>
+      <i></i>
+      <svg viewBox="0 0 64 13" fill="currentColor">
+        <path d="M0 8h3v4H0zm4.3-2.5h3V12h-3zM8.6 3h3v9h-3zM13 1h3v11h-3z"/>
+        <path d="M20 4a12 12 0 0 1 16 0l-1.8 1.9a9 9 0 0 0-12.4 0zm3 3a7.4 7.4 0 0 1 10 0l-1.9 1.9a4.6 4.6 0 0 0-6.2 0zm3 3a3 3 0 0 1 4 0l-2 2.2z"/>
+        <rect x="40" y="1" width="21" height="11" rx="3" fill="none" stroke="currentColor" opacity=".75"/>
+        <rect x="41.5" y="2.5" width="18" height="8" rx="1.6"/>
+        <path d="M62.5 4.5q2 2 0 4z"/>
+      </svg>
+    </div>
+    <Image
+      src={screen}
+      alt={alt}
+      widths={[340, 680, 1020]}
+      sizes="(max-width: 720px) 58vw, 300px"
+      format="webp"
+      quality={93}
+      loading={hero ? "eager" : "lazy"}
+      fetchpriority={hero ? "high" : "auto"}
+    />
+    <div aria-hidden="true" class="chin"></div>
+  </div>
+</div>
+
+<style>
+  .phone {
+    position: relative;
+    container-type: inline-size;
+    padding: 3.7%;
+    border-radius: 16.6% / 8.1%;
+    background:
+      linear-gradient(125deg, #d2e0df 2%, #697879 9%, #272f32 22%, #9bafae 46%, #253234 86%, #819493);
+    box-shadow:
+      inset 0 0 0 1px #dfece4a6,
+      inset 1px 1px 2px #f9fffdb8,
+      inset -1px -1px 1px #061010,
+      -1px 2px #465656,
+      -2px 3px #1c2627,
+      -3px 5px #0c1617,
+      -4px 7px 2px #11191a,
+      -16px 32px 35px -12px #020c10bf,
+      -20px 65px 75px -25px #0009;
+  }
+  .phone::before {
+    content: "";
+    position: absolute;
+    inset: 0.46% 0.95%;
+    background: #040707;
+    border-radius: 16.1% / 7.9%;
+    box-shadow: 0 0 0 1px #020404bd, inset 0.75px 1px 1.5px #faffff75;
+  }
+  .buttons, .buttons::after {
+    position: absolute;
+    display: block;
+    background: linear-gradient(#b2c0bf, #536566 6%, #364344 95%, #142325);
+    border-radius: 3px;
+  }
+  .buttons {
+    top: 19%;
+    left: -1.4%;
+    width: 1.1%;
+    height: 6.6%;
+    box-shadow: 0 -10cqw #697679, 0 17cqw #586667;
+  }
+  .buttons::after {
+    content: "";
+    width: 80%;
+    height: 150%;
+    left: 109.3cqw;
+    top: 156%;
+  }
+  .glass {
+    overflow: hidden;
+    isolation: isolate;
+    border-radius: 14.4% / 6.85%;
+    background: var(--deep);
+    box-shadow: 0 0 1px #627677;
+  }
+  .glass img { width: 100%; }
+  .status {
+    position: relative;
+    height: 12.5cqw;
+    padding: 0 7.5cqw 0 11cqw;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 4cqw;
+    font-weight: 800;
+    letter-spacing: -0.05em;
+    color: white;
+    background: linear-gradient(95deg, #1e3538, #223c40 52%, #20373b);
+  }
+  .status i {
+    position: absolute;
+    inset: 2.2cqw 34.8%;
+    border-radius: 99px;
+    background: #020404;
+  }
+  .status i::after {
+    content: "";
+    position: absolute;
+    width: 3.5cqw;
+    aspect-ratio: 1;
+    background: radial-gradient(circle at 45% 60%, #1c2d40, #060d15 50%, #17222c 65%, #040508);
+    top: 27%;
+    right: 9%;
+    border-radius: 50%;
+  }
+  .status svg { width: 17%; }
+  .chin {
+    height: 5.5cqw;
+    background: linear-gradient(transparent, #051215 42%), #081417;
+    display: grid;
+    place-items: center;
+  }
+  .chin::after { content: ""; width: 33%; height: 1cqw; border-radius: 10px; background: #f0f5e3; }
+</style>
