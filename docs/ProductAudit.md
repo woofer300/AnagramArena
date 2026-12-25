@@ -1,5 +1,9 @@
 # Anagram Arena audit - December 20, 2026
 
+> Historical audit of the prerelease Game Center and CloudKit implementation.
+> For the current Hono/D1 design and release checks, see the
+> [specification](../SPEC.md) and [device checklist](DeviceTesting.md).
+
 **Decision:** keep the game small. Protect immediate input and reliable friend
 results before adding more ways to play. The most useful next addition is a
 way to compare like rounds, not another total. Use a small, supervised
