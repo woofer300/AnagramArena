@@ -20,6 +20,7 @@ export async function authorization(subject: string, client = audience) {
 
 export let worker: Miniflare;
 export const pushes: { owner: string; kind: string; matchID: string | null }[] = [];
+export const failNextPush = new Set<string>();
 
 beforeAll(async () => {
   const bundle = await build({
@@ -31,6 +32,7 @@ beforeAll(async () => {
   const pem = await exportPKCS8(signing.privateKey);
   worker = new Miniflare({
     cf: false,
+    unsafeTriggerHandlers: true,
     workers: [{
       config: {
         name: "arena", compatibilityDate: "2026-08-01", compatibilityFlags: ["nodejs_compat"],
@@ -58,6 +60,7 @@ beforeAll(async () => {
           async handler(request) {
             if (request.url.startsWith("https://api.sandbox.push.apple.com/3/device/")) {
               if (request.headers.get("apns-topic") !== audience) return new Response(null, { status: 403 });
+              if (failNextPush.delete(request.url.split("/").at(-1)!)) return new Response(null, { status: 503 });
               pushes.push(await request.json() as typeof pushes[number]);
               return new Response(null);
             }

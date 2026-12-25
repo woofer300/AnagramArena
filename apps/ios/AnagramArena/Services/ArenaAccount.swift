@@ -46,7 +46,7 @@ final class ArenaAccount {
     private(set) var working = false
     var authNote: String?
     var onAccount: ((Player?) -> Void)?
-    @ObservationIgnored private var friendsTask: Task<Void, Never>?
+    @ObservationIgnored private var friendsTask: Task<Bool, Never>?
     @ObservationIgnored private var validating = false
     var available: Bool { player != nil }
     var api: ArenaAPI? { session.map { service.authenticated($0.token) } }
@@ -144,18 +144,23 @@ final class ArenaAccount {
         }
     }
 
-    func loadFriends() async {
-        guard let api else { return }
-        await loadFriends {
+    @discardableResult
+    func loadFriends() async -> Bool {
+        guard let api else { return false }
+        return await loadFriends {
             let page: Contacts = try await api.call("friends")
             try Task.checkCancellation()
+            guard api.token == self.session?.token else { throw CancellationError() }
             self.contacts = page
             return page.friends
         }
     }
 
-    func loadFriends(using fetch: @escaping @MainActor () async throws -> [Player]) async {
-        guard available else { return }
+    // The UI can keep cached rows during an outage, but a notification may
+    // only navigate after a successful read for the current account.
+    @discardableResult
+    func loadFriends(using fetch: @escaping @MainActor () async throws -> [Player]) async -> Bool {
+        guard available else { return false }
         if let friendsTask { return await friendsTask.value }
         let task = Task {
             defer { if !Task.isCancelled { friendsTask = nil } }
@@ -165,16 +170,18 @@ final class ArenaAccount {
                 try Task.checkCancellation()
                 contacts.friends = list
                 friends = .loaded(list.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending })
+                return true
             } catch {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, !(error is CancellationError) else { return false }
                 if (error as? ServiceError)?.status == 401 {
                     contacts = Contacts()
-                } else if case .loaded = friends { return }
+                } else if case .loaded = friends { return false }
                 friends = .failed(error.localizedDescription)
+                return false
             }
         }
         friendsTask = task
-        await task.value
+        return await task.value
     }
 
     func change(_ path: String, method: String) async throws {

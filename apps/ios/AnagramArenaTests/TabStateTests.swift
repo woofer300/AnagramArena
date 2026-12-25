@@ -15,19 +15,19 @@ struct TabStateTests {
             return []
         }
         center.updateAccount(Player(id: challenger.id, name: "New nickname"))
-        await center.loadFriends {
+        let current = await center.loadFriends {
             #expect(center.friends == .loaded([]))
             try await render(FriendsView().environment(arena), name: "Friends empty during refresh")
             #expect(center.friends == .loaded([]))
             return [opponent]
         }
-        #expect(center.friends == .loaded([opponent]))
-        await center.loadFriends {
+        #expect(current && center.friends == .loaded([opponent]))
+        let offline = await center.loadFriends {
             #expect(center.friends == .loaded([opponent]))
             try await render(FriendsView().environment(arena), name: "Friends during refresh")
             throw MatchError.unavailable
         }
-        #expect(center.friends == .loaded([opponent]))
+        #expect(!offline && center.friends == .loaded([opponent]))
         await center.loadFriends { [] }
         await center.loadFriends { throw MatchError.unavailable }
         #expect(center.friends == .loaded([]))
@@ -55,7 +55,7 @@ struct TabStateTests {
         let center = ArenaAccount()
         center.updateAccount(challenger)
         await center.loadFriends { [opponent] }
-        await center.loadFriends {
+        let stale = await center.loadFriends {
             center.updateAccount(nil)
             #expect(center.friends == .unloaded)
             center.updateAccount(opponent)
@@ -66,7 +66,7 @@ struct TabStateTests {
             await center.loadFriends { [] }
             return [opponent]
         }
-        #expect(center.friends == .loaded([]))
+        #expect(!stale && center.friends == .loaded([]))
     }
 
     @Test func tabSnapshotsFollowResultsAndAccountNotViewLifetime() async throws {

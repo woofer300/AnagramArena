@@ -80,7 +80,7 @@ final class Notifications: NSObject, UIApplicationDelegate, UNUserNotificationCe
 
     private func receive(_ route: PushRoute, opened: Bool) {
         guard let arena else { if opened { pending = route }; return }
-        guard route.owner == arena.me.id else { return }
+        guard route.owner == arena.me.id, route.owner == arena.center.player?.id else { return }
         if let id = route.matchID {
             if opened {
                 arena.pendingRoute = (route.owner, id)
@@ -88,8 +88,12 @@ final class Notifications: NSObject, UIApplicationDelegate, UNUserNotificationCe
             }
             arena.submit(id)
         } else {
-            if opened { arena.pendingFriends = true; arena.routeIfPossible() }
-            Task { await arena.center.loadFriends() }
+            Task {
+                guard await arena.center.loadFriends(), opened, arena.me.id == route.owner,
+                      arena.center.player?.id == route.owner else { return }
+                arena.pendingFriends = true
+                arena.routeIfPossible()
+            }
         }
     }
 }
