@@ -23,6 +23,7 @@ colors, drawing a second kind of key or adding a separate animation system.
 - Challenge results: [delivery pending](docs/design/challenge-pending.png), [result sent](docs/design/waiting-results.png), [both rounds saved](docs/design/challenge-completed.png) and [declined after play](docs/design/challenge-declined.png).
 - Live play: [friend setup](docs/design/live-setup.png), [countdown](docs/design/live-countdown.png) and [compact live HUD](docs/design/live-play.png). Setup and play intentionally use a long nickname.
 - Results: [No words scored](docs/design/results-empty.png). Answers remains available.
+- The [timed round](docs/design/timed-round.png) and [final comparison](docs/design/timed-comparison.png) show the same board before and after STAR is submitted at expiry. Use these renders for the static site.
 - Watch: [Finished solo replay](docs/design/replay.png), [two-player replay](docs/design/replay-dual.png), [one available recording](docs/design/replay-partial.png) and [comparison](docs/design/comparison.png).
 - Career: [Overview](docs/design/career.png), [performance trends](docs/design/performance.png), [average round](docs/design/progression.png), [history](docs/design/history.png) and [rivalry](docs/design/rivalry.png).
 - [Settings](docs/design/settings.png) keeps How to Play near the sound and haptics controls and shows private sync status beside the retry action.
@@ -237,6 +238,8 @@ of the app bundle.
 
 Use `PlayTests.overlappingSubmissionsKeepTheirSoloTrajectory()` for the
 [overlapping feedback](docs/design/feedback-overlap.png) board at a fixed replay time.
+`PlayTests.finalSelectionCountsOnceInAnIndependentRound()` produces the
+390 x 770 point Arena timed round and Arena comparison attachments.
 Use `testCustomTimedRound()` for the finished replay and `testCareerNavigation()` for
 the filter sheets and average round chart. `IndependentTurnTests.challengeScreens(large:)`
 walks through both players' previews, reservation, delivery, comparison, decline

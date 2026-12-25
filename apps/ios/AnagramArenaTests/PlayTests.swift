@@ -7,6 +7,54 @@ import Testing
 struct PlayTests {
     private let board = Board(key: "AEGHOU", solutions: ["HOG", "HUG"], mask: WordMask([]))
 
+    @Test func finalSelectionCountsOnceInAnIndependentRound() async throws {
+        let library = BoardLibrary.shared
+        let index = try await library.index(for: 7)
+        let entry = try #require(index.entries.first { $0.key == String("CARTONS".sorted()) })
+        let board = try await library.board(for: entry)
+        let plan = MatchPlan(mode: .friend, config: GameConfig(pool: .all), board: board, rank: index.rank(of: entry.score))
+        let start = ContinuousClock.now - .seconds(36)
+        let date = Date.now.addingTimeInterval(-36)
+        let you = PlaySession(board: board, seconds: 60, at: start, homes: plan.homes, date: date)
+        let friend = PlaySession(board: board, seconds: 60, at: start, homes: plan.homes, date: date.addingTimeInterval(-3600))
+        func play(_ words: [String], in session: PlaySession) throws {
+            for (index, word) in words.enumerated() {
+                let time = start + .seconds(2 * index + 1)
+                for (step, letter) in word.enumerated() {
+                    let column = try #require(plan.homes.firstIndex { board.letters[$0] == letter })
+                    session.send(.tap(.bank(column)), at: time + .milliseconds(150 * step))
+                }
+                if word != words.last { session.send(.submit, at: time + .milliseconds(1200)) }
+            }
+        }
+        try play(["CAT", "CATS", "CART", "ART", "SAT", "ROAST", "CARTS", "CARTON", "CORN",
+                  "CARTONS", "ACT", "COST", "CAST", "ACTOR", "SCAR", "STAR"], in: you)
+        try play(["ROAST", "STAR", "CAT", "CART", "ART", "CATS", "CARTON", "CARTONS", "CAST", "ACT"], in: friend)
+        #expect(you.round.found.count == 15 && !you.round.found.contains("STAR"))
+        try await render(PlayView(session: you, mode: .friend), name: "Arena timed round", width: 390, height: 770)
+        for player in [you, friend] {
+            player.handleScene(.active, at: start + .seconds(60))
+            player.send(.submit, at: start + .seconds(61))
+            _ = try Recording.validatedSteps(player.recording.data, result: player.recording.result, plan: plan, board: board)
+        }
+        #expect(you.round.found.count == 16 && you.recording.result.words.last?.word == "STAR")
+        #expect(you.recording.result.words.last?.ms == 60_000 && you.recording.result.repeated == 0)
+        let me = Player(id: "a", name: "mira")
+        let opponent = Player(id: "b", name: "felix")
+        var record = MatchRecord(plan: plan, me: me, opponent: opponent)
+        record.hostID = me.id
+        try record.begin(at: date)
+        try record.finish(you.recording.result)
+        try record.resolve(other: friend.recording.result, at: you.recording.result.finish)
+        let detail = MatchDetail(solutions: board.solutions, localTape: you.recording.data, rivalTape: friend.recording.data)
+        let game = try SavedMatch(record: record, detail: detail).checkedArchive(playerID: me.id)
+        let arena = Arena()
+        arena.me = me
+        arena.center.updateAccount(me)
+        try await render(ResultsView(match: game, board: board).environment(arena),
+                         name: "Arena comparison", width: 390, height: 770)
+    }
+
     @Test func timeEntryAndDisplay() {
         for invalid in ["", "-2", "0", "0.3", "1.0", "abc", " 5", "1e9"] {
             #expect(TimeEditor.parse(invalid) == nil)
